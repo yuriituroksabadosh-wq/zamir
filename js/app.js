@@ -10,7 +10,7 @@ const today = d => new Date(d).toLocaleDateString('uk-UA');
 const IC = { bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', back: 'M15 5l-7 7 7 7', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', laser: 'M3 12h12M19 12h.01M18 7l2-2M18 17l2 2M3 8v8' };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 
-let P = null, list = [], shots = [], urls = {}, undo = [], pad = null, dev = null, tape = {}, tool = 'dim', textMark = '', ptype = 'socket', calib = false, inst = null, lastHash = null;
+let P = null, list = [], shots = [], urls = {}, undo = [], pad = null, dev = null, tape = {}, tool = 'dim', textMark = '', ptype = 'socket', calib = false, trace = null, drawing = false, inst = null, lastHash = null;
 
 // ---------- маршрут: #p/ID/r/ID/w/ID/i/ID
 const parse = () => { const a = location.hash.slice(1).split('/'), o = {}; for (let i = 0; i < a.length; i += 2) o[a[i]] = a[i + 1] || true; return o; };
@@ -56,6 +56,7 @@ function ref(p) {
   const [k, ...rest] = p.split('.'), key = rest.join('.');
   if (k === 'g') return [room().diag ||= {}, key];
   if (k === 'k') return [tape, key];
+  if (k === 's') return [item().segs[+key.split('.')[0]], 'l'];
   if (k === 'm') return [shot().marks[+key], 'v'];
   return [{ p: P, r: room(), w: wall(), i: item() }[k], key];
 }
@@ -67,6 +68,7 @@ function setv(p, v) {
     const [o, k] = ref(p);
     if (p === 'w.a') { o.am = v !== null; o.a = v ?? Math.round(G.cornerAngle(room(), room().walls.indexOf(o)) / 90) * 90; if (!o.am && !(o.a > 0)) o.a = 90; return; }
     o[k] = v;
+    if (p[0] === 's') delete o.a;
     if (p[0] === 'i' && o.ap) { o.ap = o.ap.replace(k, ''); if (!o.ap) delete o.ap; }
     if (p === 'w.len' && v) { o.dl = v; const r = room(); if (r.preset === 'rect' && r.walls.length === 4) { const q = r.walls[(r.walls.indexOf(o) + 2) % 4]; if (!q.len) q.dl = v; } }
   });
@@ -117,7 +119,7 @@ function commit() {
   if (!pad || !pad.s) return true;
   const v = pad.s === 'c' ? null : evalPad(pad.s, pad.p !== 'w.a');
   const { p } = pad; pad.s = '';
-  if (v !== null && (Number.isNaN(v) || v < 0 || v > 100000 || (p === 'w.a' && (v < 10 || v > 350)) || (['w.len', 'r.h', 'i.w', 'i.h'].includes(p) && v === 0))) { toast('Число не підходить'); show(); return false; }
+  if (v !== null && (Number.isNaN(v) || v < 0 || v > 100000 || (p === 'w.a' && (v < 10 || v > 350)) || (['w.len', 'r.h', 'i.w', 'i.h', 'i.dia'].includes(p) && v === 0) || (p[0] === 's' && v === 0))) { toast('Число не підходить'); show(); return false; }
   setv(p, v); return true;
 }
 function next() {
@@ -212,7 +214,7 @@ function vWall() {
     ${corner ? fld('w.a', 'Кут праворуч', { v: an, u: '°', est: !w.am }) : ''}</div>
     ${corner && an < 180 ? `<details${tape.open === w.id ? ' open' : ''} data-tape><summary>Кут рулеткою</summary><p class="mut">Відклади від правого кута мітки на стінах ${G.wname(i)} і ${G.wname((i + 1) % n)}, заміряй між ними.</p><div class="flds">${fld('k.a', 'По стіні ' + G.wname(i), { v: tape.a ?? 1000 })}${fld('k.b', 'По стіні ' + G.wname((i + 1) % n), { v: tape.b ?? 1000 })}${fld('k.c', 'Між мітками', { ph: '1414 = 90°' })}</div></details>` : ''}
     <h2>На стіні</h2>
-    <div class="list">${w.items.map(it => { const q = G.resolve(r, w, it), T = G.TYPES[it.type] || G.TYPES.other; return li(`${path('p', 'r', 'w')}/i/${it.id}`, esc(G.itemName(it)), q.draft.length ? '<span class="q">немає прив\'язки</span>' : `${it.xr === 'R' ? 'справа' : 'зліва'} ${fmt(it.x)}, ${T.f.includes('y') ? (it.yr === 'C' ? 'від стелі ' : 'від підлоги ') + fmt(it.y) : 'від підлоги'}`, q.kind === 'point' ? '' : `${fmt(q.w)}×${fmt(q.h)}`, T.c); }).join('')}</div>
+    <div class="list">${w.items.map(it => { const q = G.resolve(r, w, it), T = G.TYPES[it.type] || G.TYPES.other; return li(`${path('p', 'r', 'w')}/i/${it.id}`, esc(G.itemName(it)), q.draft.length ? `<span class="q">${q.draft.every(z => z === 's') ? 'немає довжин' : 'немає прив\'язки'}</span>` : `${it.xr === 'R' ? 'справа' : 'зліва'} ${fmt(it.x)}, ${T.f.includes('y') ? (it.yr === 'C' ? 'від стелі ' : 'від підлоги ') + fmt(it.y) : 'від підлоги'}`, q.kind === 'point' ? '' : q.pts ? fmt(it.segs.reduce((s, z) => s + z.l, 0)) : `${fmt(q.w)}×${fmt(q.h)}`, G.color(it)); }).join('')}</div>
     <div class="types">${Object.entries(G.TYPES).map(([k, t]) => `<button data-act="add" data-k="${k}" style="--c:${t.c}">${t.n}</button>`).join('')}</div>
     <h2>Фото стіни</h2>${gallery(s => s.wid === w.id)}
     ${tx('w.note', 'Нотатки', { area: 1 })}
@@ -221,19 +223,27 @@ function vWall() {
 }
 
 const seg = (p, a) => `<div class="seg">${a.map(([v, n]) => `<button data-act="set" data-p="${p}" data-v="${v}" aria-pressed="${String(getv(p)) === String(v)}">${n}</button>`).join('')}</div>`;
+const vSegs = it => {
+  const last = it.segs[it.segs.length - 1]?.d;
+  return `<h2>Куди йде труба</h2>${it.segs.length ? '' : '<p class="mut">Від початку до першого повороту, далі від повороту до повороту. Міряй по осі труби.</p>'}
+    <div class="segs">${it.segs.map((s, k) => `<div><button class="dir" data-act="segdir" data-n="${k}" aria-label="Напрям: ${G.DIRS[s.d][1]}. Змінити">${G.DIRS[s.d][0]}</button>${fld('s.' + k, (k + 1) + ', ' + G.DIRS[s.d][1], { need: 1, est: s.a })}<button class="del" data-act="segdel" data-n="${k}" aria-label="Прибрати відрізок ${k + 1}">${icon('bin')}</button></div>`).join('')}</div>
+    <div class="seg">${Object.entries(G.DIRS).map(([d, a]) => `<button data-act="segadd" data-d="${d}"${last && G.back(last, d) ? ' disabled' : ''}>${a[0]}<br>${a[1]}</button>`).join('')}</div>`;
+};
 function vItem() {
-  const r = room(), w = wall(), it = item(), i = r.walls.indexOf(w), T = G.TYPES[it.type] || G.TYPES.other, pt = T.kind === 'point', f = T.f;
+  const r = room(), w = wall(), it = item(), i = r.walls.indexOf(w), T = G.TYPES[it.type] || G.TYPES.other, run = it.type === 'run', pt = T.kind === 'point' || run, f = T.f;
   const ap = k => !!it.ap?.includes(k), part = pt ? 'центру' : 'краю', fx = {
-    x: () => fld('i.x', `Від ${it.xr === 'R' ? 'правого' : 'лівого'} кута до ${part}`, { need: 1, est: ap('x') }),
-    y: () => fld('i.y', `Від ${it.yr === 'C' ? 'стелі' : 'підлоги'} до ${pt ? 'центру' : it.yr === 'C' ? 'верху' : 'низу'}`, { need: 1, est: ap('y') }),
+    x: () => fld('i.x', `${run ? 'Початок: від' : 'Від'} ${it.xr === 'R' ? 'правого' : 'лівого'} кута до ${part}`, { need: 1, est: ap('x') }),
+    y: () => fld('i.y', `${run ? 'Початок: від' : 'Від'} ${it.yr === 'C' ? 'стелі' : 'підлоги'} до ${pt ? 'центру' : it.yr === 'C' ? 'верху' : 'низу'}`, { need: 1, est: ap('y') }),
     w: () => fld('i.w', 'Ширина', { ph: T.full === 'w' ? 'до кінця' : '', est: ap('w') }), h: () => fld('i.h', 'Висота', { ph: T.full === 'h' ? 'до стелі' : '', est: ap('h') }),
     d: () => fld('i.d', T.dn || 'Виступ від стіни'), z: () => fld('i.z', 'Зазор до стіни'), o: () => fld(pt ? 'i.dia' : 'i.w', 'Діаметр'), n: () => '',
   };
   return { title: G.itemName(it), back: path('p', 'r', 'w'), html: `
-    ${elev(r, i, { sel: it.id })}
+    ${run && drawing ? '<div id="trace">' : ''}${elev(r, i, { sel: it.id })}${run && drawing ? '</div>' : ''}
+    ${run ? `<div class="row"><button class="b" data-act="drawrun" aria-pressed="${drawing}">${drawing ? 'Досить малювати' : 'Малювати дотиками'}</button></div>${drawing ? `<p class="mut">Торкнись ${it.x === null || it.y === null ? 'місця, де труба починається' : 'наступного повороту або кінця'}. Лінія сама стає рівно. Потім введи заміряні числа.</p>` : ''}<div class="chips">${Object.entries(G.MEDS).map(([k, m]) => `<button data-act="med" data-k="${k}" aria-pressed="${it.med === k}" style="--c:${m[1]}">${m[0]}</button>`).join('')}</div>` : ''}
     ${f.includes('n') ? seg('i.gang', [1, 2, 3, 4, 5].map(k => [k, k])) + (it.gang > 1 ? seg('i.vert', [['false', 'в ряд'], ['true', 'стовпчиком']]) : '') : ''}
     <div class="flds">${[...f].map(k => fx[k]()).join('')}</div>
-    ${it.ap ? '<p class="mut">Сірі числа взято з фото, вони приблизні. Введи заміряні, і позначка зникне.</p><div class="row"><button class="b" data-act="apok">Числа перевірено</button></div>' : ''}
+    ${run ? vSegs(it) : ''}
+    ${G.approx(it) ? '<p class="mut">Сірі числа приблизні. Введи заміряні, і позначка зникне.</p><div class="row"><button class="b" data-act="apok">Числа перевірено</button></div>' : ''}
     ${f.includes('x') ? seg('i.xr', [['L', 'Від лівого кута'], ['R', 'Від правого кута']]) : ''}
     ${f.includes('y') ? seg('i.yr', [['F', 'Від підлоги'], ['C', 'Від стелі']]) : ''}
     ${G.MODELS[it.type] ? `<label class="tx">Модель у БАЗИСі<select data-s="m"><option value="">Підібрати саму</option>${G.MODELS[it.type].map(([k, n]) => `<option value="${k}"${it.m === k ? ' selected' : ''}>${n}</option>`).join('')}<option value="box"${it.m === 'box' ? ' selected' : ''}>Простий об'єм за розмірами</option></select></label>` : ''}
@@ -250,7 +260,13 @@ function over(s, edit) {
   if (edit) return !s.cal ? '' : `<polygon points="${pts(s.cal.q)}" fill="#ffd40022" stroke="#ffd400" stroke-width="${f * .14}"/>` + s.cal.q.map((p, k) => `<circle cx="${p[0] * s.w}" cy="${p[1] * s.h}" r="${f * .8}" fill="#ffd40055" stroke="#15120f" stroke-width="${f * .1}"/><path d="M${p[0] * s.w - f * .5} ${p[1] * s.h}h${f}M${p[0] * s.w} ${p[1] * s.h - f * .5}v${f}" stroke="#15120f" stroke-width="${f * .08}"/>`).join('');
   if (!c.map) return '';
   return c.w.items.map(it => {
-    const q = G.resolve(c.r, c.w, it), T = G.TYPES[it.type] || G.TYPES.other; if (q.draft.length || it.type === 'plinth' || it.type === 'beam') return '';
+    const q = G.resolve(c.r, c.w, it), T = { c: G.color(it) };
+    if (q.pts) {
+      if (it.x === null || it.y === null) return '';
+      const a = q.pts.map(c.map.toPhoto); if (!a.flat().every(v => v > -1 && v < 2)) return '';
+      return `<polyline points="${pts(a)}" fill="none" stroke="#15120f" stroke-width="${f * .42}" stroke-linejoin="round"/><polyline points="${pts(a)}" fill="none" stroke="${T.c}" stroke-width="${f * .3}" stroke-linejoin="round"/>` + a.map((p, k) => `<circle cx="${p[0] * s.w}" cy="${p[1] * s.h}" r="${f * (k ? .2 : .34)}" fill="#fff" stroke="${T.c}" stroke-width="${f * .12}"/>`).join('');
+    }
+    if (q.draft.length || it.type === 'plinth' || it.type === 'beam') return '';
     const a = [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(c.map.toPhoto);
     if (!a.flat().every(v => v > -1 && v < 2)) return '';
     const cx = (a[0][0] + a[2][0]) / 2 * s.w, cy = Math.min(...a.map(p => p[1])) * s.h - f * .5;
@@ -263,6 +279,7 @@ function phItems(s) {
   const cur = c.refs.find(x => x.id === s.cal?.ref);
   if (!cur) return c.refs.length ? `<p>Що на фото видно повністю, з усіма чотирма кутами?</p><div class="row">${c.refs.map(x => `<button class="b" data-act="phref" data-id="${x.id}">${esc(x.n)}</button>`).join('')}</div>` : `<p>Щоб рахувати міліметри з фото, треба щось заміряне: довжина й висота стіни ${G.wname(c.i)} або вікно чи двері на ній.</p><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}">До стіни ${G.wname(c.i)}</button></div>`;
   if (calib || !c.map) return `<p>Постав жовті мітки на кути: <b>${esc(cur.n)}</b>. Тягни пальцем поруч з міткою, щоб не затуляти кут.</p><div class="row"><button class="b" data-act="phok">Кути на місці</button><button class="b" data-act="phref" data-id="">Інша опора</button></div>`;
+  if (ptype === 'run') { const t = c.w.items.find(x => x.id === trace); return `<p class="mut">${t ? 'Торкнись <b>наступного повороту</b> або кінця труби.' : 'Торкнись місця, де <b>починається труба</b>.'} Лінія сама стає рівно.</p>${t ? '<div class="row"><button class="b" data-act="phend">Труба закінчилась</button></div>' : ''}`; }
   return `<p class="mut">${G.isTap(ptype) ? 'Торкнись місця на фото' : 'Проведи з кута в кут'}: <b>${G.TYPES[ptype].n}</b>. Вийде приблизно, для виробництва перевір рулеткою.</p>`;
 }
 function vPhoto() {
@@ -297,6 +314,11 @@ function bindEditor() {
       const A = c.map.toWall(p0), B = c.map.toWall(p), tap = G.isTap(ptype), L = G.wlen(c.w), ok = z => z[0] > -20 && z[0] < L + 20 && z[1] > -20 && z[1] < G.hAt(c.r, c.w, z[0]) + 20;
       if (!tap && (Math.abs(A[0] - B[0]) < 30 || Math.abs(A[1] - B[1]) < 30)) { toast('Проведи пальцем з одного кута предмета в протилежний'); return render(); }
       if (!ok(B) || (!tap && !ok(A))) { toast('Це місце поза стіною'); return render(); }
+      if (ptype === 'run') {
+        let t = c.w.items.find(x => x.id === trace), done;
+        mutate(() => { if (!t) { t = G.newItem('run'); c.w.items.push(t); trace = t.id; } done = G.traceTo(c.r, c.w, t, B[0], B[1]); }); render();
+        const z = t.segs[t.segs.length - 1]; return toast(!done ? 'Занадто близько або назад по тій самій трубі' : z ? G.DIRS[z.d][1] + ' ≈ ' + fmt(z.l) : `Початок: зліва ≈ ${fmt(t.x)}, від підлоги ≈ ${fmt(t.y)}`);
+      }
       const it = G.itemFromPhoto(c.r, c.w, ptype, tap ? B : A, B);
       mutate(() => c.w.items.push(it)); render();
       toast(`${G.itemName(it)}: зліва ≈ ${fmt(it.x)}` + (G.TYPES[ptype].f.includes('y') ? `, від підлоги ≈ ${fmt(it.y)}` : '') + (tap ? '' : `, ${fmt(it.w)}` + (it.h ? '×' + fmt(it.h) : '')));
@@ -328,7 +350,7 @@ function vPrint() {
     ${P.rooms.map(r => `<section><h2>${esc(r.name)}</h2>${plan(r, { link: false })}${r.note ? `<p>${esc(r.note)}</p>` : ''}${Object.keys(r.diag || {}).some(k => r.diag[k]) ? `<p>Діагоналі: ${Object.entries(r.diag).filter(([, v]) => v).map(([k, v]) => k.split('-').map(x => +x + 1).join('–') + ' = ' + fmt(v)).join(', ')}</p>` : ''}${G.check(r).length ? `<p><b>Увага:</b> ${G.check(r).map(c => esc(c.t)).join('; ')}</p>` : ''}</section>
       ${r.walls.map((w, i) => `<section><h2>${esc(r.name)}, стіна ${G.wname(i)}</h2>${elev(r, i, { link: false })}
         ${w.mid || w.top ? `<p>Довжина внизу ${fmt(w.len)}, посередині ${fmt(w.mid)}, вгорі ${fmt(w.top)}</p>` : ''}
-        ${w.items.length ? `<div class="scroll"><table><tr><th>Що</th><th>Від кута</th><th>Від підлоги</th><th>Ш</th><th>В</th><th>Виступ</th><th>Нотатка</th></tr>${w.items.map(it => { const q = G.resolve(r, w, it), pt = q.kind === 'point', T = G.TYPES[it.type] || G.TYPES.other, no = q.draft; return `<tr><td>${esc(G.itemName(it))}</td><td>${no.includes('x') ? '?' : (it.xr === 'R' ? 'справа ' : 'зліва ') + fmt(it.x)}</td><td>${no.includes('y') ? '?' : fmt(pt ? q.y + q.h / 2 : q.y) + (T.f.includes('y') && it.yr === 'C' ? ` (від стелі ${fmt(it.y)})` : '')}</td>${pt && it.gang ? '<td></td><td></td><td></td>' : cell(q.w) + cell(q.h) + cell(pt ? null : q.d)}<td>${esc(it.note)}</td></tr>`; }).join('')}</table></div>` : ''}
+        ${w.items.length ? `<div class="scroll"><table><tr><th>Що</th><th>Від кута</th><th>Від підлоги</th><th>Ш</th><th>В</th><th>Виступ</th><th>Нотатка</th></tr>${w.items.map(it => { const q = G.resolve(r, w, it), pt = q.kind === 'point', T = G.TYPES[it.type] || G.TYPES.other, no = q.draft; return `<tr><td>${esc(G.itemName(it))}</td><td>${no.includes('x') ? '?' : (it.xr === 'R' ? 'справа ' : 'зліва ') + fmt(it.x)}</td><td>${no.includes('y') ? '?' : fmt(q.pts ? q.pts[0][1] : pt ? q.y + q.h / 2 : q.y) + (T.f.includes('y') && it.yr === 'C' ? ` (від стелі ${fmt(it.y)})` : '')}</td>${q.pts ? `<td colspan="3">⌀${fmt(q.d)}: ${G.runText(it)}</td>` : pt && it.gang ? '<td></td><td></td><td></td>' : cell(q.w) + cell(q.h) + cell(pt ? null : q.d)}<td>${esc(it.note)}</td></tr>`; }).join('')}</table></div>` : ''}
         ${w.note ? `<p>${esc(w.note)}</p>` : ''}</section>`).join('')}`).join('')}
     ${Object.values(P.check || {}).some(c => c.ok || c.note) ? `<section><h2>Відповіді</h2><table>${Object.entries(CHECK).flatMap(([g, q]) => q.map((t, i) => [t, P.check[g + i]])).filter(([, c]) => c?.ok || c?.note).map(([t, c]) => `<tr><td>${t}</td><td>${esc(c.note || 'так, перевірено')}</td></tr>`).join('')}</table></section>` : ''}
     ${shots.length ? `<h2>Фото</h2><div class="shots">${shots.map(s => `<div class="shot"><img src="${url(s)}" alt=""><svg viewBox="0 0 ${s.w} ${s.h}">${over(s) + marks(s)}</svg></div>`).join('')}</div>` : ''}</div>` };
@@ -407,10 +429,15 @@ const A = {
   delwall() { if (confirm('Видалити стіну з усім, що на ній?')) { const r = room(), w = wall(); mutate(() => { del(r.walls, w); r.preset = 'own'; r.diag = {}; }); go(path('p', 'r')); } },
   closed() { const r = room(); if (!r.closed && r.walls.length < 3) return toast('Для замкненого контуру треба щонайменше 3 стіни'); mutate(() => { r.closed = !r.closed; r.diag = {}; }); render(); },
   solve() { const r = room(), s = G.solveAngles(r); if (!s.ok) return toast(s.why); mutate(() => s.angles.forEach((a, i) => { r.walls[i].a = a; })); render(); toast('Кути пораховано'); },
-  add({ k }) { const it = G.newItem(k); mutate(() => wall().items.push(it)); go(path('p', 'r', 'w') + '/i/' + it.id); A.after = () => { const e = main.querySelector('[data-f]'); if (e) openPad(e.dataset.f, e.dataset.l); }; },
+  add({ k }) { const it = G.newItem(k); mutate(() => wall().items.push(it)); go(path('p', 'r', 'w') + '/i/' + it.id); A.after = () => { const e = main.querySelector(k === 'run' ? '[data-f="i.x"]' : '[data-f]'); if (e) openPad(e.dataset.f, e.dataset.l); }; },
   copyitem() { const c = { ...structuredClone(item()), id: G.uid(), x: null }; mutate(() => wall().items.push(c)); go(path('p', 'r', 'w') + '/i/' + c.id); A.after = () => openPad('i.x', 'Від кута'); },
   delitem() { const w = wall(), it = item(); mutate(() => del(w.items, it)); go(path('p', 'r', 'w')); toast('Видалено. Стрілка вгорі поверне'); },
-  apok() { mutate(() => { delete item().ap; }); render(); },
+  drawrun() { drawing = !drawing; render(); },
+  med({ k }) { mutate(() => { item().med = k; }); render(); },
+  segadd({ d }) { mutate(() => item().segs.push({ d, l: null })); render(); const n = item().segs.length - 1; openPad('s.' + n, 'Відрізок ' + (n + 1) + ', ' + G.DIRS[d][1]); },
+  segdel({ n }) { mutate(() => item().segs.splice(+n, 1)); render(); },
+  segdir({ n }) { mutate(() => { const s = item().segs[+n], k = 'URDL'; s.d = k[(k.indexOf(s.d) + 1) % 4]; }); render(); },
+  apok() { mutate(() => { const it = item(); delete it.ap; it.segs?.forEach(s => { delete s.a; }); }); render(); },
   set({ p, v }) { const [o, k] = ref(p); mutate(() => { if (k === 'gang') o.m = ''; o[k] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; }); render(); },
   undo() { if (!undo.length) return; P = JSON.parse(undo.pop()); save(); route(); },
   photo() { $('#fphoto').click(); }, restore() { $('#fback').click(); },
@@ -419,7 +446,8 @@ const A = {
   phref({ id }) { const s = shot(); if (id) { s.cal = { ref: id, q: [[.2, .8], [.8, .8], [.8, .2], [.2, .2]] }; calib = true; } else { delete s.cal; calib = false; } DB.savePhoto(s); render(); },
   phok() { const s = shot(); if (!pw(s)?.map) return toast('Кути перекручені: перевір, щоб мітки не помінялись місцями'); calib = false; render(); },
   phcal() { calib = true; render(); },
-  phtype({ k }) { ptype = k; render(); },
+  phend() { trace = null; render(); toast('Трубу закінчено. Наступний дотик почне нову'); },
+  phtype({ k }) { ptype = k; trace = null; render(); },
   unmark() { const s = shot(); s.marks.pop(); DB.savePhoto(s); render(); },
   async delphoto() { if (!confirm('Видалити фото?')) return; const s = shot(), b = vPhoto().back; await DB.delPhoto(s.id); del(shots, s); go(b); },
   async sharephoto() { await give(await flat(shot()), slug(G.label(P)) + '-foto.jpg'); },
@@ -451,6 +479,13 @@ document.addEventListener('click', e => {
   const k = e.target.closest('[data-k]:not([data-act])');
   if (k && padEl.contains(k)) return key(k.dataset.k);
   if (padEl.contains(e.target)) return;
+  const tr = drawing && e.target.closest('#trace svg');
+  if (tr) {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(tr.getScreenCTM().inverse()), r = room(), w = wall(), L = G.wlen(w), H = Math.max(G.hAt(r, w, 0), G.hAt(r, w, L)), c = (v, m) => Math.max(0, Math.min(m, v));
+    let ok; const X = c(p.x, L), Y = c(H - p.y, G.hAt(r, w, c(p.x, L)));
+    mutate(() => { ok = G.traceTo(r, w, item(), X, Y); }); if (!ok) { undo.pop(); toast('Занадто близько або назад по тій самій трубі'); }
+    return render();
+  }
   const el = e.target.closest('[data-f],[data-act],[data-go]');
   if (!el) return;
   const d = { ...el.dataset };
@@ -471,7 +506,7 @@ $('#fphoto').onchange = e => { const f = [...e.target.files]; e.target.value = '
 $('#fback').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 
-addEventListener('hashchange', async () => { if (parse().w !== R.w) tape = {}; await route(); const f = A.after; delete A.after; f?.(); });
+addEventListener('hashchange', async () => { if (parse().w !== R.w) tape = {}; trace = null; drawing = false; await route(); const f = A.after; delete A.after; f?.(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; if (!P) render(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 route();

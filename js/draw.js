@@ -1,4 +1,4 @@
-import { layout, resolve, TYPES, wname, wlen, hAt, itemName, cornerAngle, roomH } from './geo.js';
+import { layout, resolve, TYPES, wname, wlen, hAt, itemName, color, cornerAngle, roomH } from './geo.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n1 = v => Math.round(v * 10) / 10;
 const pts = a => a.map(p => p.map(n1).join(',')).join(' ');
@@ -16,13 +16,13 @@ export function plan(room, { sel = -1, link = true } = {}) {
     const w = room.walls[i], t = s.t, L = s.L, pe = i || room.closed ? segs[(i + segs.length - 1) % segs.length].ext : 0;
     let g = `<polygon points="${pts([[0, 0], [L, 0], [L + s.ext, -t], [-pe, -t]])}" class="wall${i === sel ? ' on' : ''}"/>`;
     w.items.forEach(it => {
-      const r = resolve(room, w, it), c = (TYPES[it.type] || TYPES.other).c, dr = r.draft.length ? ' stroke-dasharray="40 30"' : '';
+      const r = resolve(room, w, it), c = color(it), dr = r.draft.length ? ' stroke-dasharray="40 30"' : '';
       if (r.kind === 'cut') {
         g += it.type === 'niche' ? `<rect x="${n1(r.x)}" y="${-Math.min(r.d || t, t)}" width="${n1(r.w)}" height="${Math.min(r.d || t, t)}" class="hole"/>`
           : `<rect x="${n1(r.x)}" y="${-t}" width="${n1(r.w)}" height="${t}" class="hole"/>`;
         if (it.type === 'window') g += `<path d="M${r.x} ${-t * .35}H${r.x + r.w}M${r.x} ${-t * .65}H${r.x + r.w}" class="thin" stroke="${c}"/>`;
         if (it.type === 'door') g += `<path d="M${r.x} ${-t / 2}H${r.x + r.w}" class="thin" stroke="${c}"/>`;
-      } else if (r.kind === 'box') {
+      } else if (r.kind !== 'point') {
         g += r.round ? `<circle cx="${n1(r.x + r.w / 2)}" cy="${n1(r.z + r.w / 2)}" r="${n1(r.w / 2)}" fill="${c}"/>`
           : `<rect x="${n1(r.x)}" y="${n1(r.z)}" width="${n1(r.w)}" height="${n1(r.d)}" fill="${c}" fill-opacity="${it.type === 'beam' ? .18 : .55}" stroke="${c}" class="thin"${dr}/>`;
       } else g += `<path d="M${n1(r.x + r.w / 2)} 0l${fs * .32} ${fs * .55}h${-fs * .64}z" fill="${c}"/>`;
@@ -64,7 +64,14 @@ export function elev(room, i, { sel = '', link = true } = {}) {
   const list = w.items.map(it => ({ it, r: resolve(room, w, it) })).sort((a, b) => (a.r.kind === 'point') - (b.r.kind === 'point') || b.r.w * b.r.h - a.r.w * a.r.h);
   const arrow = (xa, ya, xb, yb) => `<path d="M${n1(xa)} ${n1(ya)}L${n1(xb)} ${n1(yb)}" class="dim"/><circle cx="${n1(xa)}" cy="${n1(ya)}" r="${n1(fs * .1)}" class="dimd"/><circle cx="${n1(xb)}" cy="${n1(yb)}" r="${n1(fs * .1)}" class="dimd"/>`;
   list.forEach(({ it, r }) => {
-    const T = TYPES[it.type] || TYPES.other, c = T.c, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    const c = color(it), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    if (r.pts) {
+      const q = r.pts.map(p => n1(p[0]) + ',' + Y(p[1])).join(' '), sw = n1(Math.max(r.d, fs * .22));
+      o += `<polyline points="${q}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"${it.id === sel ? '' : ' stroke-opacity=".75"'}${r.draft.length ? ' stroke-dasharray="60 40"' : ''}/><circle cx="${n1(r.pts[0][0])}" cy="${Y(r.pts[0][1])}" r="${n1(Math.max(r.d * .7, fs * .26))}" fill="#fff" stroke="${c}" stroke-width="${n1(fs * .1)}"/>`;
+      (it.segs || []).forEach((s, k) => { const a = r.pts[k], b = r.pts[k + 1], v = s.d === 'U' || s.d === 'D', m = [(a[0] + b[0]) / 2, H - (a[1] + b[1]) / 2], g = fs * .62, t = s.l === null ? '?' : String(n1(s.l)), bw = t.length * fs * .42; labels += text(put(v ? [[m[0] + g, m[1]], [m[0] - g, m[1]]] : [[m[0], m[1] - g], [m[0], m[1] + g]], v ? fs * .75 : bw, v ? bw : fs * .75), t, fs * .72, 'dt' + (s.l === null ? ' q' : ''), v ? -90 : 0); });
+      if (link) hits += `<polyline points="${q}" fill="none" stroke="transparent" stroke-width="${n1(fs * 1.5)}" data-go="i/${it.id}" role="button" tabindex="0" aria-label="${esc(itemName(it))}"/>`;
+      return;
+    }
     const st = `fill="${r.kind === 'cut' ? '#fff' : c}" ${r.kind === 'box' ? 'fill-opacity=".28"' : ''} stroke="${c}" class="it${it.id === sel ? ' on' : ''}"${r.draft.length ? ' stroke-dasharray="30 24"' : ''}`;
     if (r.kind === 'point' && r.round) o += `<circle cx="${n1(cx)}" cy="${Y(cy)}" r="${n1(Math.max(r.w / 2, fs * .24))}" ${st}/>`;
     else o += `<rect x="${n1(r.x)}" y="${Y(r.y + r.h)}" width="${n1(r.w)}" height="${n1(r.h)}" ${st}/>`;
@@ -77,7 +84,7 @@ export function elev(room, i, { sel = '', link = true } = {}) {
   // розміри прив'язки: горизонтальні — рядами під підлогою, вертикальні — біля предмета
   const rows = [];
   list.filter(({ it, r }) => !r.draft.length && it.type !== 'plinth' && !(it.type === 'beam' && !it.x)).sort((a, b) => a.it.x - b.it.x).forEach(({ it, r }) => {
-    const pt = r.kind === 'point', cx = r.x + r.w / 2, cy = r.y + r.h / 2, tx = pt ? cx : it.xr === 'R' ? r.x + r.w : r.x, from = it.xr === 'R' ? L : 0;
+    const pt = r.kind === 'point' || !!r.pts, cx = r.pts ? r.pts[0][0] : r.x + r.w / 2, cy = r.pts ? r.pts[0][1] : r.y + r.h / 2, tx = pt ? cx : it.xr === 'R' ? r.x + r.w : r.x, from = it.xr === 'R' ? L : 0;
     if (Math.abs(tx - from) > 1) {
       const lo = Math.min(tx, from), hi = Math.max(tx, from, lo + fs * 1.8);
       let k = rows.findIndex(q => q.every(z => hi < z[0] - fs * .4 || lo > z[1] + fs * .4));

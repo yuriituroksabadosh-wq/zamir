@@ -44,4 +44,16 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   assert.equal(G.photoRefs(R, { ...W, items: [wi] }).length, 1, 'предмет з фото не може бути опорою');
   const ex = G.exportBazis({ id: 'q', name: 'q', rooms: [R] }).rooms[0].walls[0].items[0]; assert.deepEqual([ex.gang, ex.photo, ex.m], [1, true, '']);
 }
+// труба з поворотами
+{
+  const R = G.newRoom('one', 'т'); R.h = 2700; const W = R.walls[0]; W.len = 3000; const p = G.newItem('run'); W.items.push(p);
+  assert.ok(G.check(R).filter(k => k.k === 'e').length >= 2);
+  p.x = 500; p.xr = 'R'; p.y = 0; p.segs = [{ d: 'U', l: 600 }, { d: 'L', l: 1200 }, { d: 'D', l: 300 }];
+  assert.deepEqual(G.runPts(R, W, p), [[2500, 0], [2500, 600], [1300, 600], [1300, 300]]); assert.deepEqual(G.check(R), []);
+  p.segs[1].l = 2600; assert.ok(G.check(R).some(k => /за край/.test(k.t))); p.segs[1].l = null; assert.ok(G.check(R).some(k => /не всі відрізки/.test(k.t))); assert.ok(!G.check(R).some(k => /прив/.test(k.t)));
+  p.segs = [{ d: 'U', l: 600 }, { d: 'D', l: 100 }]; assert.ok(G.check(R).some(k => /розвертається/.test(k.t)));
+  const t = G.newItem('run'); [[402, 303], [410, 900], [398, 1201], [1600, 1190], [1590, 1195], [300, 1200]].forEach(a => G.traceTo(R, W, t, ...a));
+  assert.deepEqual([t.x, t.y, t.segs], [400, 300, [{ d: 'U', l: 900, a: 1 }, { d: 'R', l: 1200, a: 1 }]]);
+  W.items = [t]; const e = G.exportBazis({ id: 'q', name: 'q', rooms: [R] }).rooms[0].walls[0].items[0]; assert.deepEqual(e.pts, [[400, 300], [400, 1200], [1600, 1200]]); assert.equal(e.kind, 'path'); assert.equal(e.dia, 25); assert.ok(e.photo);
+}
 console.log('geo: ok');
