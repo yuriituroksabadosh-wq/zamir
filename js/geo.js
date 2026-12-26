@@ -32,6 +32,17 @@ export const TYPES = {
   other:  { n: 'Інше', kind: 'box', w: 300, h: 300, d: 100, f: 'xywhdz', c: '#7d6aa8' },
 };
 
+// моделі з папки «Комунікації»: ключ → назва, g — скільки місць. Файли до ключів знає скрипт БАЗИСу
+export const MODELS = {
+  switch: [['sw1', 'Вимикач одинарний', 1], ['sw2', 'Вимикач подвійний', 1], ['swr1', 'Вимикач + розетка', 2], ['swr2', 'Вимикач + 2 розетки', 3], ['swr3', 'Вимикач + 3 розетки', 4]],
+  sewer: [['pipe45', 'Труба 50, відвід 45°'], ['wset', 'Комплект: труба 50 і два крани']],
+  meter: [['gasm', 'Газовий лічильник з трубами']],
+  boiler: [['baxi', 'Котел Baxi'], ['baxi410', 'Котел Baxi 410'], ['ewh50', 'Бойлер Electrolux EWH 50']],
+  radiator: [['rad', 'Радіатор']],
+  panel: [['hatch', 'Люк'], ['hatch20', 'Дверцята ревізійні 200×200']],
+  other: [['cond', 'Кондиціонер'], ['inst', 'Інсталяція'], ['wash', 'Пральна машина 600'], ['tv32', 'Телевізор 32″ на стіну'], ['tv42', 'Телевізор 42″ на стіну'], ['tv55', 'Телевізор 55″ на стіну']],
+};
+
 const RAD = Math.PI / 180;
 const num = v => v !== null && v !== undefined && !Number.isNaN(v);
 const r1 = v => Math.round(v * 10) / 10;
@@ -193,6 +204,48 @@ export function resolve(room, w, it) {
   const d = t.round ? W : num(it.d) ? it.d : t.kind === 'point' ? 10 : 0;
   return { x, y, w: W, h: H, z: it.z || 0, d, ceil: C, draft, kind: t.kind, round: !!t.round || (t.kind === 'point' && !it.gang) };
 }
+// ---------- фото стіни → міліметри
+// переводить чотирикутник src у dst (по 4 точки), повертає функцію точка → точка
+export function homography(src, dst) {
+  const A = [], b = [];
+  src.forEach(([x, y], i) => { const [u, v] = dst[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(u, v); });
+  const h = gauss(A, b), f = ([x, y]) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+  return src.every((p, i) => { const q = f(p); return Math.hypot(q[0] - dst[i][0], q[1] - dst[i][1]) < 1e-6; }) ? f : null;
+}
+export const convex = q => { const s = q.map((p, i) => { const a = q[(i + 1) % 4], b = q[(i + 2) % 4]; return (a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0]); }); return s.every(v => v > 1e-4) || s.every(v => v < -1e-4); };
+// опори для фото: уся стіна або заміряний проріз; кути за порядком: низ ліворуч, низ праворуч, верх праворуч, верх ліворуч
+export function photoRefs(room, w) {
+  const out = [], H = num(room.h) || num(w.hl) || num(w.hr);
+  if (num(w.len) && H) out.push({ id: 'wall', n: `Уся стіна ${Math.round(w.len)}×${Math.round(hAt(room, w, 0))}`, c: [[0, 0], [w.len, 0], [w.len, hAt(room, w, w.len)], [0, hAt(room, w, 0)]] });
+  w.items.forEach(it => {
+    const t = TYPES[it.type] || TYPES.other, r = resolve(room, w, it);
+    if ((t.kind !== 'cut' && it.type !== 'panel') || it.ap || r.draft.length || !num(it.w) || !num(it.h) || (!num(w.len) && it.xr === 'R')) return;
+    out.push({ id: it.id, n: `${itemName(it)} ${Math.round(r.w)}×${Math.round(r.h)}`, c: [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]] });
+  });
+  return out;
+}
+// cal = { ref, q: 4 точки фото 0…1 }; повертає { toWall, toPhoto } або null
+export function photoMap(room, w, cal) {
+  const ref = cal && photoRefs(room, w).find(r => r.id === cal.ref);
+  if (!ref || !Array.isArray(cal.q) || cal.q.length !== 4 || !convex(cal.q)) return null;
+  const m = ref.c.map(p => [p[0] / 1000, p[1] / 1000]), a = homography(cal.q, m), b = homography(m, cal.q);
+  return a && b ? { toWall: p => a(p).map(v => v * 1000), toPhoto: p => b([p[0] / 1000, p[1] / 1000]) } : null;
+}
+export const PHOTO_TYPES = Object.keys(TYPES).filter(k => k !== 'beam' && k !== 'plinth');
+export const isTap = type => TYPES[type].kind === 'point' || !!TYPES[type].round;
+// предмет із фото: a, b — точки на стіні в мм (для виводу — одна)
+export function itemFromPhoto(room, w, type, a, b = a) {
+  const it = newItem(type), t = TYPES[type], R = v => Math.round(v / 5) * 5, x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  it.ap = 'x';
+  if (t.kind === 'point') { it.x = R(a[0]); it.y = R(a[1]); it.yr = 'F'; it.ap = 'xy'; }
+  else if (t.round) it.x = R(a[0] - it.w / 2);
+  else {
+    it.x = R(x0); it.w = Math.max(5, R(x1 - x0)); it.ap += 'w';
+    if (t.full !== 'h') { it.ap += 'h'; if (t.f.includes('y')) { it.y = Math.max(0, R(y0)); it.h = Math.max(5, R(y1) - it.y); it.ap += 'y'; } else it.h = Math.max(5, R(y1)); }
+  }
+  return it;
+}
+
 export const itemName = it => it.name || (TYPES[it.type] || TYPES.other).n + (it.gang > 1 ? ' ×' + it.gang : '');
 
 // перевірка: e — помилка, w — увага
@@ -208,6 +261,7 @@ export function check(room) {
     const rs = w.items.map(it => ({ it, r: resolve(room, w, it) }));
     rs.forEach(({ it, r }) => {
       const n = `${nm}, ${itemName(it).toLowerCase()}`;
+      if (it.ap) add('w', n + ': поставлено з фото, перевір рулеткою', i);
       if (r.draft.length) add('e', n + ': немає прив\'язки' + (r.draft.includes('x') ? ' від кута' : '') + (r.draft.length > 1 ? ' і' : '') + (r.draft.includes('y') ? ' по висоті' : ''), i);
       else {
         if (r.x < -0.5 || r.x + r.w > L + 0.5) add('e', n + ': виходить за край стіни', i);
@@ -258,7 +312,7 @@ export function exportBazis(project) {
             name: wname(i), p: s.p.map(R), a: R(s.h), len: R(s.L), hl: R(s.hl), hr: R(s.hr), t: s.t, ext: R(s.ext), note: w.note || '',
             items: w.items.map(it => {
               const r = resolve(room, w, it);
-              return { type: it.type, name: itemName(it), note: it.note || '', kind: r.kind, round: r.round, x: R(r.x), y: R(r.y), w: R(r.w), h: R(r.h), z: R(r.z), d: R(r.d), draft: r.draft.length > 0 };
+              return { type: it.type, name: itemName(it), note: it.note || '', kind: r.kind, round: r.round, x: R(r.x), y: R(r.y), w: R(r.w), h: R(r.h), z: R(r.z), d: R(r.d), draft: r.draft.length > 0, gang: it.gang || 0, vert: !!it.vert, m: it.m || '', photo: !!it.ap };
             })
           };
         })
