@@ -61,6 +61,7 @@ function ref(p) {
   const [k, ...rest] = p.split('.'), key = rest.join('.');
   if (k === 'g') return [room().diag ||= {}, key];
   if (k === 'k') return [tape, key];
+  if (k === 'f') return [R.f ? pw(shot())?.r : room(), key];
   if (k === 's') return [item().segs[+key.split('.')[0]], 'l'];
   if (k === 'm') return [shot().marks[+key], 'v'];
   if (k === 'o') return [pw(shot())?.w.items.find(i => i.id === rest[0]), rest[1]];
@@ -128,10 +129,14 @@ function evalPad(s, isLen = true) {
 // true, якщо число прийнято або вводити нема чого
 function commit() {
   if (!pad || !pad.s) return true;
-  const v = pad.s === 'c' ? null : evalPad(pad.s, !isDeg(pad.p));
-  const { p } = pad; pad.s = '';
-  if (v !== null && (Number.isNaN(v) || v < 0 || v > 100000 || (isDeg(p) && (v < 10 || v > 350)) || (['w.len', 'r.h', 'i.w', 'i.h', 'i.dia'].includes(p) && v === 0) || (p[0] === 's' && v === 0) || (v === 0 && /^o\..*\.[wh]$/.test(p)) || (v === 0 && p[0] === 'm' && ['w', 'h', 'len', 'mid', 'top', 'H', 'hl', 'hr'].includes(ref(p)[0].to?.k)))) { toast('Число не підходить'); show(); return false; }
-  setv(p, v); return true;
+  const { p } = pad, onH = p === 'r.h' || (p[0] === 'm' && alive(shot(), ref(p)[0]) && ref(p)[0].to.id === 'wall' && ref(p)[0].to.k === 'H');
+  const tail = onH && pad.s.match(/^([\d,]+)−(\d{1,2}|1\d\d)$/); // «2564−10» біля висоти стелі: 10 — майбутня чиста підлога
+  const v = pad.s === 'c' ? null : evalPad(tail ? tail[1] : pad.s, !isDeg(p));
+  pad.s = '';
+  if (v !== null && (Number.isNaN(v) || v < 0 || v > 100000 || (p === 'f.fl' && v > 300) || (isDeg(p) && (v < 10 || v > 350)) || (['w.len', 'r.h', 'i.w', 'i.h', 'i.dia'].includes(p) && v === 0) || (p[0] === 's' && v === 0) || (v === 0 && /^o\..*\.[wh]$/.test(p)) || (v === 0 && p[0] === 'm' && ['w', 'h', 'len', 'mid', 'top', 'H', 'hl', 'hr'].includes(ref(p)[0].to?.k)))) { toast('Число не підходить'); show(); return false; }
+  setv(p, v || p !== 'f.fl' ? v : null);
+  if (tail) { const r = p === 'r.h' ? room() : pw(shot()).r; r.fl = +tail[2] || null; save(); toast(`Чиста підлога ${tail[2]} мм: висоти в БАЗИС підуть від неї`); }
+  return true;
 }
 function next() {
   const p = pad.p;
@@ -212,7 +217,7 @@ function vRoom() {
   const r = room(), n = r.walls.length, dp = G.diagPairs(r);
   return { title: r.name, back: path('p'), html: `
     ${plan(r)}
-    <div class="flds">${fld('r.h', 'Висота стелі', { need: 1 })}</div>
+    <div class="flds">${fld('r.h', 'Висота стелі', { need: 1 })}${fld('f.fl', 'Чиста підлога, товщина')}</div>${G.floorNote(r) ? `<p class="mut">${G.floorNote(r)}</p>` : ''}
     <div class="list">${r.walls.map((w, i) => li(`${path('p', 'r')}/w/${w.id}`, 'Стіна ' + G.wname(i), w.items.map(x => esc(G.itemName(x))).join(', ') || 'порожня', w.len ? fmt(w.len) : '<span class="q">?</span>')).join('')}</div>
     ${dp.length ? `<h2>Діагоналі</h2><p class="mut">Між кутами з номерами на плані. Однієї-двох вистачить, щоб порахувати криві кути.</p>
     <div class="flds">${dp.map(k => fld('g.' + k, 'Кут ' + k.split('-').map(x => +x + 1).join(' – '), { ph: '≈ ' + Math.round(G.diagCalc(r, k)), l: 'Діагональ між кутами ' + k.split('-').map(x => +x + 1).join(' і ') })).join('')}</div>` : ''}
@@ -227,7 +232,7 @@ function vWall() {
   const r = room(), w = wall(), i = r.walls.indexOf(w), n = r.walls.length, corner = r.closed || i < n - 1;
   const at = k => `${path('p', 'r')}/w/${r.walls[(i + k + n) % n].id}`, an = corner ? G.cornerAngle(r, i) : null;
   return { title: 'Стіна ' + G.wname(i), back: path('p', 'r'), html: `
-    ${elev(r, i)}
+    ${elev(r, i)}${G.floorNote(r) ? `<p class="mut">${G.floorNote(r)}</p>` : ''}
     ${n > 1 ? `<div class="row"><button class="b" data-go="${at(-1)}">← Стіна ${G.wname((i - 1 + n) % n)}</button><button class="b" data-go="${at(1)}">Стіна ${G.wname((i + 1) % n)} →</button></div>` : ''}
     <div class="flds">${fld('w.len', 'Довжина', { need: 1 })}${fld('w.mid', 'Довжина посередині')}${fld('w.top', 'Довжина вгорі')}
     ${fld('w.hl', 'Висота ліворуч', { ph: r.h ? '≈ ' + fmt(r.h) : '—' })}${fld('w.hr', 'Висота праворуч', { ph: w.hl || r.h ? '≈ ' + fmt(w.hl || r.h) : '—' })}
@@ -307,7 +312,7 @@ const vm = s => { const c = pw(s); return (s.marks || []).map((m, i) => {
   if (m.t !== 'dim') return { ...m, v: m.v || '…', on, hold };
   if (!alive(s, m)) return m.auto ? null : { ...m, v: fmt(mval(s, m)).replace('—', '?'), c: chk(s, m) ? chkC(chk(s, m)) : DEAD, on, hold };
   const v = mval(s, m), p = m.auto ? c.map && K.place(c.r, c.w, c.map, m.to) : m;
-  return p && { ...m, ...p, v: v === null ? '?' : (K.est(c.w, m.to) ? '≈ ' : '') + fmt(v), c: '#ffd400', on, hold };
+  return p && { ...m, ...p, v: v === null ? '?' : (K.est(c.w, m.to) ? '≈ ' : '') + fmt(v) + (v !== null && m.to.id === 'wall' && m.to.k[0] !== 'm' && /^h/i.test(m.to.k) && G.floorT(c.r) ? ' −' + fmt(c.r.fl) : ''), c: '#ffd400', on, hold };
 }); };
 const mk = (s, more, thin) => marks({ ...s, marks: [...vm(s), ...(more || [])].filter(Boolean) }, thin);
 const loose = () => { const n = shots.reduce((q, s) => q + (s.marks || []).filter(m => m.t === 'dim' && !m.auto && !alive(s, m) && !chk(s, m)).length, 0); return n ? `<p class="mut">Білих стрілок без прив'язки: ${n}. Вони лишаться на фото, у БАЗИС не підуть.</p>` : ''; };
@@ -363,14 +368,15 @@ function vMark(s) {
   return `<h2>Що таке ${num === null ? 'цей розмір' : fmt(num)}?</h2><div class="chips"><button data-act="mtie" data-id="wall" style="--c:#ffd400" aria-pressed="${ok && !it}">${v ? 'Висота стелі' : 'Довжина стіни'}</button>${[...c.w.items].reverse().filter(x => K.roles(c.w, x.id, v).length).map(x => `<button data-act="mtie" data-id="${x.id}" style="--c:${G.color(x)}" aria-pressed="${it === x}">${esc(G.itemName(x))}</button>`).join('')}${ok ? '<button data-act="mtie" data-id="" style="--c:#999">Просто підпис</button>' : ''}</div>
     ${rs.length > 1 ? `<div class="seg wrap">${rs.map(([k, n]) => `<button data-act="mrole" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>` : ''}
     ${q ? `<p class="mut">Контрольна стрілка, у БАЗИС не йде. ${q.need === null ? 'Звірити ще нема з чим.' : `За рештою чисел має бути ${fmt(q.need)}${q.d === null ? '.' : q.d ? `, тут ${fmt(num)}: різниця ${fmt(Math.abs(q.d))} мм.` : ', сходиться.'}`}</p>` : ''}
+    ${ok && !it && v ? `<div class="flds">${fld('f.fl', 'Чиста підлога, товщина')}</div>` : ''}
     ${it ? `<div class="flds">${K.fields(it).filter(k => q || k !== m.to.k).map(k => fld(`o.${it.id}.${k}`, LB[k], { need: 'xy'.includes(k), est: it.ap?.includes(k), l: G.itemName(it) + ': ' + LB[k].toLowerCase() })).join('')}</div><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}/i/${it.id}">Докладно: ${esc(G.itemName(it))}</button><button class="b red" data-act="mitem">Прибрати предмет</button></div>`
       : ok ? '' : `<p class="mut">Або новий предмет:</p><div class="chips">${G.PHOTO_TYPES.filter(k => k !== 'run').filter(k => (v ? /[yh]/ : /[xw]/).test(G.TYPES[k].f)).map(k => `<button data-act="mnew" data-k="${k}" style="--c:${G.TYPES[k].c}">+ ${G.TYPES[k].n}</button>`).join('')}</div>`}`;
 }
 function vBazis(s) {
   const c = pw(s), n = s.marks.filter(m => m.t === 'dim' && !m.auto && !alive(s, m) && !chk(s, m)).length, H = K.val(c.r, c.w, { id: 'wall', k: 'H' }), no = z => `<span class="q">${z}</span>`;
   const row = it => { const q = K.fields(it).filter(k => 'xy'.includes(k) && it[k] === null).map(k => k === 'x' ? 'від кута' : 'від підлоги'); return `<li>${esc(G.itemName(it))}: ${q.length ? no('бракує ' + q.join(' і ')) : G.approx(it) ? 'є приблизні числа' : 'заміряно'}</li>`; };
-  return `<h2>У БАЗИС піде</h2><ul class="bl"><li>Стіна ${G.wname(c.i)}: довжина ${c.w.len === null ? no('?') : fmt(c.w.len)}, висота ${H === null ? no('?') : fmt(H)}</li>${c.w.items.map(row).join('')}</ul>${n ? `<p class="mut">Стрілок без прив'язки: ${n} (білі числа). У БАЗИС вони не підуть. Торкнись числа й вибери, що це.</p>` : ''}
-    <button class="big" data-act="bazis">Файл для БАЗИСу</button><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}">Розгортка стіни ${G.wname(c.i)}</button><button class="b" data-act="snap">Фото іншої стіни</button></div>`;
+  return `<h2>У БАЗИС піде</h2><ul class="bl"><li>Стіна ${G.wname(c.i)}: довжина ${c.w.len === null ? no('?') : fmt(c.w.len)}, висота ${H === null ? no('?') : fmt(H - G.floorT(c.r)) + (G.floorT(c.r) ? ` від чистої підлоги (заміряно ${fmt(H)})` : '')}</li>${c.w.items.map(row).join('')}</ul>${n ? `<p class="mut">Стрілок без прив'язки: ${n} (білі числа). У БАЗИС вони не підуть. Торкнись числа й вибери, що це.</p>` : ''}
+    <div class="flds">${fld('f.fl', 'Чиста підлога, товщина')}</div><button class="big" data-act="bazis">Файл для БАЗИСу</button><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}">Розгортка стіни ${G.wname(c.i)}</button><button class="b" data-act="snap">Фото іншої стіни</button></div>`;
 }
 const vMenu = s => `<div class="row"><button class="b" data-act="sharephoto">Надіслати фото</button><button class="b" data-act="magnet">Прилипання точок: ${magnet ? 'увімкнено' : 'вимкнено'}</button>${pw(s)?.map ? '<button class="b" data-act="phcal">Поправити кути стіни</button>' : ''}<button class="b" data-act="snap">Фото іншої стіни</button><button class="b" data-act="shwall">Змінити стіну</button><button class="b red" data-act="delphoto">Видалити фото</button></div>`;
 const T_IC = { dim: 'M4 20L20 4M4 20v-6M4 20h6M20 4v6M20 4h-6', ang: 'M4 20h16M4 20L17 6M12 20a8 8 0 00-2.6-5.8', txt: 'M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5', item: 'M4 4h16v16H4zM12 4v16M4 12h16', baz: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5' };
@@ -535,7 +541,7 @@ function vPrint() {
     <header><img src="icons/icon-192.png" alt="М3"><div><h1>${esc(G.label(P))}</h1>${[[P.client, P.phone].filter(Boolean).join(', '), G.address(P)].filter(Boolean).map(x => esc(x) + '<br>').join('')}${today(P.changed)}</div></header>
     ${P.note ? `<p>${esc(P.note)}</p>` : ''}
     ${P.rooms.map(r => `<section><h2>${esc(r.name)}</h2>${plan(r, { link: false })}${r.note ? `<p>${esc(r.note)}</p>` : ''}${Object.keys(r.diag || {}).some(k => r.diag[k]) ? `<p>Діагоналі: ${Object.entries(r.diag).filter(([, v]) => v).map(([k, v]) => k.split('-').map(x => +x + 1).join('–') + ' = ' + fmt(v)).join(', ')}</p>` : ''}${G.check(r).length ? `<p><b>Увага:</b> ${G.check(r).map(c => esc(c.t)).join('; ')}</p>` : ''}</section>
-      ${r.walls.map((w, i) => `<section><h2>${esc(r.name)}, стіна ${G.wname(i)}</h2>${elev(r, i, { link: false })}
+      ${r.walls.map((w, i) => `<section><h2>${esc(r.name)}, стіна ${G.wname(i)}</h2>${elev(r, i, { link: false })}${G.floorNote(r) ? `<p><b>${G.floorNote(r)}</b></p>` : ''}
         ${w.mid || w.top ? `<p>Довжина внизу ${fmt(w.len)}, посередині ${fmt(w.mid)}, вгорі ${fmt(w.top)}</p>` : ''}
         ${w.items.length ? `<div class="scroll"><table><tr><th>Що</th><th>Від кута</th><th>Від підлоги</th><th>Ш</th><th>В</th><th>Виступ</th><th>Нотатка</th></tr>${w.items.map(it => { const q = G.resolve(r, w, it), pt = q.kind === 'point', T = G.TYPES[it.type] || G.TYPES.other, no = q.draft; return `<tr><td>${esc(G.itemName(it))}</td><td>${no.includes('x') ? '?' : (it.xr === 'R' ? 'справа ' : 'зліва ') + fmt(it.x)}</td><td>${no.includes('y') ? '?' : fmt(q.pts ? q.pts[0][1] : pt ? q.y + q.h / 2 : q.y) + (T.f.includes('y') && it.yr === 'C' ? ` (від стелі ${fmt(it.y)})` : '')}</td>${q.pts ? `<td colspan="3">⌀${fmt(q.d)}: ${G.runText(it)}</td>` : pt && it.gang ? '<td></td><td></td><td></td>' : cell(q.w) + cell(q.h) + cell(pt ? null : q.d)}<td>${esc(it.note)}</td></tr>`; }).join('')}</table></div>` : ''}
         ${w.note ? `<p>${esc(w.note)}</p>` : ''}</section>`).join('')}`).join('')}

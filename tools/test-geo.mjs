@@ -94,4 +94,12 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   const so = G.newItem('socket'); so.x = 500; so.y = 1000; w.items.push(so); const lo = G.newItem('socket'); lo.x = 500; lo.y = 300; w.items.push(lo);
   const f = G.exportBazis({ id: 'x', name: 'x', rooms: [room] }).rooms[0].walls[0].items; assert.deepEqual([f[0].x, f[0].y, f[0].w, f[0].h, f[0].d, f[0].draft], [0, 908, 4595, 600, 10, false]); assert.equal(f[1].z, 10); assert.equal(f[2].z, 0);
 }
+// чиста підлога: висоти від неї, проріз від підлоги коротшає, прив'язка від стелі лишається
+{
+  const G = await import('../js/geo.js'), room = G.newRoom('one', 'к'), w = room.walls[0], add = (t, o) => w.items.push(Object.assign(G.newItem(t), o)); w.len = 4595; room.h = 2564; room.fl = 10;
+  add('apron', { y: 908 }); add('door', { x: 100 }); add('socket', { x: 900, y: 1000 }); add('vent', { x: 2000, y: 200 }); add('column', { x: 3000 }); add('plinth', {}); add('run', { x: 500, y: 300, segs: [{ d: 'U', l: 400 }] });
+  const e = G.exportBazis({ id: 'x', name: 'x', rooms: [room] }).rooms[0], q = e.walls[0], f = q.items; assert.equal(e.floor, 10); assert.deepEqual([q.hl, q.hr], [2554, 2554]);
+  assert.deepEqual([f[0].y, f[0].h], [898, 600]); assert.deepEqual([f[1].y, f[1].h], [0, 2040]); assert.deepEqual([f[2].y + f[2].h / 2, f[2].z], [990, 10]); assert.equal(q.hl - f[3].y - f[3].h / 2, 200); assert.deepEqual([f[4].y, f[4].h], [0, 2554]); assert.deepEqual([f[5].y, f[5].h], [0, 80]); assert.deepEqual(f[6].pts, [[500, 290], [500, 690]]);
+  room.fl = null; assert.equal(G.exportBazis({ id: 'x', name: 'x', rooms: [room] }).rooms[0].walls[0].hl, 2564);
+}
 console.log('geo: ok');

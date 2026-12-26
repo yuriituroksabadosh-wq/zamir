@@ -97,6 +97,14 @@ export function newItem(type) {
 }
 
 export const wlen = w => num(w.len) && w.len > 0 ? w.len : w.dl;
+// чиста підлога ще не покладена: заміри лишаються від теперішньої, а у файл усе йде вже від майбутньої
+export const floorT = r => num(r.fl) && r.fl > 0 ? r.fl : 0;
+export const floorNote = r => floorT(r) ? `Чиста підлога +${r1(r.fl)} мм. Числа тут від теперішньої підлоги, у БАЗИС висоти підуть від чистої.` : '';
+function lift(r, F, type) {
+  if (!F || type === 'plinth') return r;
+  const y = r.y - F, cut = r.kind === 'cut' || r.kind === 'box' ? Math.max(0, -y) : 0;
+  return { ...r, y: y + cut, h: Math.max(1, r.h - cut), ...(r.pts ? { pts: r.pts.map(p => [p[0], p[1] - F]) } : {}) };
+}
 export const roomH = r => num(r.h) && r.h > 0 ? r.h : DEF_H;
 export const hAt = (room, w, x) => {
   const H = roomH(room), l = num(w.hl) ? w.hl : num(w.hr) ? w.hr : H, r = num(w.hr) ? w.hr : num(w.hl) ? w.hl : H;
@@ -340,18 +348,18 @@ export function exportBazis(project) {
   return {
     fmt: 'm3-zamir', v: 1, id: project.id, project: label(project), date: new Date(project.changed || Date.now()).toISOString(),
     rooms: project.rooms.map(room => {
-      const lay = layout(room);
+      const lay = layout(room), F = floorT(room);
       return {
-        id: room.id, name: room.name, closed: room.closed, note: room.note || '', pts: lay.pts.slice(0, room.closed ? room.walls.length : undefined).map(p => p.map(R)),
+        id: room.id, floor: F, name: room.name, closed: room.closed, note: room.note || '', pts: lay.pts.slice(0, room.closed ? room.walls.length : undefined).map(p => p.map(R)),
         warn: check(room).map(c => c.t),
         walls: room.walls.map((w, i) => {
           const s = lay.segs[i];
           return {
-            name: wname(i), p: s.p.map(R), a: R(s.h), len: R(s.L), hl: R(s.hl), hr: R(s.hr), t: s.t, ext: R(s.ext), note: w.note || '',
+            name: wname(i), p: s.p.map(R), a: R(s.h), len: R(s.L), hl: R(s.hl - F), hr: R(s.hr - F), t: s.t, ext: R(s.ext), note: w.note || '',
             items: w.items.map(it => {
-              const r = resolve(room, w, it), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+              const r = lift(resolve(room, w, it), F, it.type), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
               // вивід на фартусі стоїть на плитці, а не під нею
-              if (r.kind === 'point') w.items.filter(a => a.type === 'apron').forEach(a => { const q = resolve(room, w, a); if (!q.draft.length && cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h) r.z = Math.max(r.z, q.z + q.d); });
+              if (r.kind === 'point') w.items.filter(a => a.type === 'apron').forEach(a => { const q = lift(resolve(room, w, a), F, a.type); if (!q.draft.length && cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h) r.z = Math.max(r.z, q.z + q.d); });
               return { type: it.type, name: itemName(it), note: it.note || '', kind: r.kind, round: r.round, x: R(r.x), y: R(r.y), w: R(r.w), h: R(r.h), z: R(r.z), d: R(r.d), draft: r.draft.length > 0, gang: it.gang || 0, vert: !!it.vert, m: it.m || '', photo: approx(it), ...(r.pts ? { med: it.med, dia: r.d, pts: r.pts.map(p => p.map(R)) } : {}) };
             })
           };
