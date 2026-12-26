@@ -26,4 +26,6 @@ const it = { ...G.newItem('socket'), x: 500, xr: 'R', y: 300, yr: 'C' }, q = G.r
 near(q.x + q.w / 2, 2500); near(q.y + q.h / 2, 2600 + 100 * 2500 / 3000 - 300);
 const c = G.resolve(w, W, { ...G.newItem('column'), x: 0, xr: 'R' }); near(c.x, 2700); near(c.h, 2690);
 assert.match(G.asciiJson({ a: 'Кухня' }), /^[\x00-\x7e]*$/);
+assert.equal(G.label({ num: '560', name: 'Кухня' }), '№560 Кухня'); assert.equal(G.label({ num: '№ 7' }), '№7'); assert.equal(G.label({ name: 'Старий' }), 'Старий'); assert.equal(G.label({}), 'Без назви');
+assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5', entrance: '2' }), "Львів, Наукова, буд. 5, під'їзд 2"); assert.equal(G.address({ address: 'стара' }), 'стара');
 console.log('geo: ok');

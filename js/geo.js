@@ -238,11 +238,15 @@ export function check(room) {
 export const needSolve = room => room.walls.every(w => num(w.len)) &&
   (layout(room).gap > 1 || measuredDiags(room).some(k => Math.abs(room.diag[k] - diagCalc(room, k)) > 1));
 
+// картка клієнта: підпис заміру й адреса одним рядком
+export const label = p => [String(p.num || '').trim().replace(/^№?\s*/, m => p.num ? '№' : m), String(p.name || '').trim()].filter(x => x && x !== '№').join(' ') || 'Без назви';
+export const address = p => [p.city, p.street, p.house && 'буд. ' + p.house, p.entrance && 'під\'їзд ' + p.entrance, p.floor && 'поверх ' + p.floor, p.flat && 'кв. ' + p.flat, p.code && 'код ' + p.code, p.address].filter(Boolean).join(', ');
+
 // файл для БАЗИСу: лише геометрія, без телефону, адреси й фото
 export function exportBazis(project) {
   const R = v => Math.round(v * 100) / 100;
   return {
-    fmt: 'm3-zamir', v: 1, id: project.id, project: project.name || 'Замір', date: new Date(project.changed || Date.now()).toISOString(),
+    fmt: 'm3-zamir', v: 1, id: project.id, project: label(project), date: new Date(project.changed || Date.now()).toISOString(),
     rooms: project.rooms.map(room => {
       const lay = layout(room);
       return {

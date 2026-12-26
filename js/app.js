@@ -146,7 +146,7 @@ addEventListener('keydown', e => {
 
 // ---------- екрани
 const li = (goto, a, small, v, dot) => `<button class="li" data-go="${goto}">${dot ? `<span class="dotc" style="background:${dot}"></span>` : ''}<span class="t"><b>${a}</b>${small ? `<small>${small}</small>` : ''}</span>${v ? `<span class="v">${v}</span>` : ''}</button>`;
-const tx = (p, label, o = {}) => `<label class="tx">${label}${o.area ? `<textarea data-t="${p}">${esc(getv(p))}</textarea>` : `<input data-t="${p}" value="${esc(getv(p))}" ${o.attr || ''} autocomplete="off">`}</label>`;
+const tx = (p, label, o = {}) => `<label class="tx ${o.cls || ''}">${label}${o.area ? `<textarea data-t="${p}">${esc(getv(p))}</textarea>` : `<input data-t="${p}" value="${esc(getv(p))}" ${o.attr || ''} autocomplete="off">`}</label>`;
 const checks = r => {
   const c = G.check(r);
   return `<ul class="chk">${c.length ? c.sort((a, b) => (a.k > b.k) - (a.k < b.k)).map(x => `<li>${x.wall !== undefined ? `<button class="${x.k}" data-go="${path('p')}/r/${r.id}/w/${r.walls[x.wall].id}">${esc(x.t)}</button>` : `<div>${esc(x.t)}</div>`}</li>`.replace('<li><button', '<li style="padding:0;border:0"><button').replace('<li><div>', `<li class="${x.k}"><div>`)).join('') : '<li class="ok">Усе заміряно, розміри сходяться</li>'}</ul>`;
@@ -160,7 +160,7 @@ const url = s => urls[s.id] ||= URL.createObjectURL(s.blob);
 
 function vList() {
   return { title: 'Замір М3', html: `<button class="big" data-act="new">Новий замір</button>
-    <div class="list">${list.map(p => li('#p/' + p.id, esc(p.name || 'Без назви'), esc([p.client, p.address].filter(Boolean).join(', ')) + (p.client || p.address ? '<br>' : '') + `${today(p.changed)} · ${p.rooms.map(r => esc(r.name)).join(', ') || 'порожній'}`)).join('') || '<p class="mut">Замірів ще немає. Натисни «Новий замір» або подивись приклад.</p>'}</div>
+    <div class="list">${list.map(p => li('#p/' + p.id, esc(G.label(p)), esc([p.client, G.address(p)].filter(Boolean).join(', ')) + (p.client || G.address(p) ? '<br>' : '') + `${today(p.changed)} · ${p.rooms.map(r => esc(r.name)).join(', ') || 'порожній'}`)).join('') || '<p class="mut">Замірів ще немає. Натисни «Новий замір» або подивись приклад.</p>'}</div>
     <div class="row"><button class="b" data-go="#help/1">Як міряти</button>${list.length ? '' : '<button class="b" data-act="demo">Показати приклад</button>'}<button class="b" data-act="restore">Відновити з копії</button>${inst ? '<button class="b" data-act="install">На головний екран</button>' : ''}</div>
     ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? '<p class="mut">Щоб додаток працював без інтернету і не губив дані: «Поділитися» → «На початковий екран». Заміри роби вже з нього.</p>' : ''}` };
 }
@@ -168,12 +168,17 @@ const vHelp = () => ({ title: 'Як міряти', back: '#', html: HELP });
 
 function vProject() {
   const done = Object.values(P.check || {}).filter(c => c.ok).length;
-  return { title: P.name || 'Новий замір', back: '#', html: `
-    ${tx('p.name', 'Назва або номер замовлення')}
+  return { title: G.label(P), back: '#', html: `
+    <div class="card"><h2>Картка клієнта</h2><div class="cf">
+    ${tx('p.num', '№')}${tx('p.name', 'Назва', { cls: 'w3' })}
+    ${tx('p.client', 'Клієнт', { cls: 'w2' })}${tx('p.phone', 'Телефон', { cls: 'w2', attr: 'type="tel"' })}
+    ${tx('p.city', 'Місто', { cls: 'w2' })}${tx('p.street', 'Вулиця', { cls: 'w2' })}
+    ${tx('p.house', 'Будинок')}${tx('p.entrance', 'Під\'їзд')}${tx('p.floor', 'Поверх')}${tx('p.flat', 'Квартира')}
+    ${tx('p.code', 'Код дверей', { cls: 'w2' })}${P.address ? tx('p.address', 'Адреса зі старої версії', { cls: 'w4' }) : ''}
+    ${tx('p.note', 'Нотатки', { cls: 'w4', area: 1 })}</div></div>
     <h2>Приміщення</h2>
     <div class="list">${P.rooms.map(r => { const e = G.check(r).filter(c => c.k === 'e').length; return li(`${path('p')}/r/${r.id}`, esc(r.name), e ? `<span class="q">лишилось: ${e}</span>` : 'заміряно', ''); }).join('')}</div>
     <details${P.rooms.length ? '' : ' open'}><summary>Додати приміщення</summary><div class="pres">${Object.entries(G.PRESETS).map(([k, p]) => `<button data-act="room" data-k="${k}">${plan(G.newRoom(k, p.n), { link: false })}${p.n}</button>`).join('')}</div></details>
-    <details><summary>Клієнт</summary>${tx('p.client', 'Ім\'я')}${tx('p.phone', 'Телефон', { attr: 'type="tel"' })}${tx('p.address', 'Адреса, поверх, код')}${tx('p.note', 'Нотатки', { area: 1 })}</details>
     <details><summary>Що спитати й перевірити${done ? ` (${done})` : ''}</summary>${Object.entries(CHECK).map(([g, q]) => `<details${g === 'Загальне' ? ' open' : ''}><summary>${g}</summary>${q.map((t, i) => { const k = g + i, c = P.check?.[k] || {}; return `<div class="ask"><input type="checkbox" id="c${k}" data-c="${k}"${c.ok ? ' checked' : ''}><label for="c${k}">${t}</label><input type="text" data-cn="${k}" value="${esc(c.note)}" placeholder="Відповідь" aria-label="Відповідь: ${t}"></div>`; }).join('')}</details>`).join('')}</details>
     <h2>Віддати</h2>
     <button class="big" data-act="bazis">Файл для БАЗИСу</button>
@@ -264,7 +269,7 @@ function bindEditor() {
 function vPrint() {
   const cell = v => `<td class="n">${fmt(v)}</td>`;
   return { title: 'Аркуш заміру', back: path('p'), html: `<div class="row np"><button class="b" data-act="print">Друк або PDF</button></div><div class="sheet">
-    <header><img src="icons/icon-192.png" alt="М3"><div><h1>${esc(P.name || 'Замір')}</h1>${esc([P.client, P.phone, P.address].filter(Boolean).join(' · '))}<br>${today(P.changed)}</div></header>
+    <header><img src="icons/icon-192.png" alt="М3"><div><h1>${esc(G.label(P))}</h1>${[[P.client, P.phone].filter(Boolean).join(', '), G.address(P)].filter(Boolean).map(x => esc(x) + '<br>').join('')}${today(P.changed)}</div></header>
     ${P.note ? `<p>${esc(P.note)}</p>` : ''}
     ${P.rooms.map(r => `<section><h2>${esc(r.name)}</h2>${plan(r, { link: false })}${r.note ? `<p>${esc(r.note)}</p>` : ''}${Object.keys(r.diag || {}).some(k => r.diag[k]) ? `<p>Діагоналі: ${Object.entries(r.diag).filter(([, v]) => v).map(([k, v]) => k.split('-').map(x => +x + 1).join('–') + ' = ' + fmt(v)).join(', ')}</p>` : ''}${G.check(r).length ? `<p><b>Увага:</b> ${G.check(r).map(c => esc(c.t)).join('; ')}</p>` : ''}</section>
       ${r.walls.map((w, i) => `<section><h2>${esc(r.name)}, стіна ${G.wname(i)}</h2>${elev(r, i, { link: false })}
@@ -324,7 +329,7 @@ async function restore(file) {
     P = null; location.hash = '#p/' + d.project.id; toast('Відновлено');
   } catch { toast('Це не резервна копія заміру'); }
 }
-function newProject(name) { return { id: G.uid(), name, client: '', phone: '', address: '', note: '', check: {}, rooms: [], changed: Date.now() }; }
+function newProject(name) { return { id: G.uid(), num: '', name, client: '', phone: '', city: '', street: '', house: '', entrance: '', floor: '', flat: '', code: '', note: '', check: {}, rooms: [], changed: Date.now() }; }
 function demo() {
   const p = newProject('Приклад: кухня'), r = G.newRoom('rect', 'Кухня'); r.h = 2705;
   [[3620, 90], [2840, 90], [3632, 90], [2835, 90]].forEach(([l], i) => { r.walls[i].len = r.walls[i].dl = l; }); r.diag['0-2'] = 4618;
@@ -357,14 +362,14 @@ const A = {
   tool({ v }) { tool = v; render(); },
   unmark() { const s = shot(); s.marks.pop(); DB.savePhoto(s); render(); },
   async delphoto() { if (!confirm('Видалити фото?')) return; const s = shot(), b = vPhoto().back; await DB.delPhoto(s.id); del(shots, s); go(b); },
-  async sharephoto() { await give(await flat(shot()), slug(P.name) + '-foto.jpg'); },
+  async sharephoto() { await give(await flat(shot()), slug(G.label(P)) + '-foto.jpg'); },
   async delproject() { if (!confirm('Видалити замір з фото назавжди?')) return; const id = P.id; await saving; await DB.delProject(id); P = null; go('#'); },
-  async backup() { const ph = []; for (const { blob, ...s } of shots) ph.push({ ...s, data: await b64(blob) }); await give(new Blob([JSON.stringify({ fmt: 'm3-zamir-backup', v: 1, project: P, photos: ph })], { type: 'application/json' }), `kopiia-${slug(P.name)}-${stamp()}.json`); },
+  async backup() { const ph = []; for (const { blob, ...s } of shots) ph.push({ ...s, data: await b64(blob) }); await give(new Blob([JSON.stringify({ fmt: 'm3-zamir-backup', v: 1, project: P, photos: ph })], { type: 'application/json' }), `kopiia-${slug(G.label(P))}-${stamp()}.json`); },
   async bazis() {
     if (!P.rooms.length) return toast('Додай хоч одне приміщення');
     const n = P.rooms.reduce((s, r) => s + G.check(r).filter(c => c.k === 'e').length, 0);
     if (n && !confirm(`Не заміряно або не сходиться: ${n}. У БАЗИСі там будуть приблизні розміри. Все одно зробити файл?`)) return;
-    await give(new Blob([G.asciiJson(G.exportBazis(P))], { type: 'application/json' }), `zamir-${slug(P.name)}-${stamp()}.json`);
+    await give(new Blob([G.asciiJson(G.exportBazis(P))], { type: 'application/json' }), `zamir-${slug(G.label(P))}-${stamp()}.json`);
   },
   print() { window.print(); },
   async install() { inst.prompt(); await inst.userChoice; inst = null; render(); },
@@ -397,7 +402,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const d = e.target.dataset;
   if (e.target.id === 'tm') { textMark = e.target.value; return; }
-  if (d.t) { const [o, k] = ref(d.t); o[k] = e.target.value; save(); if (d.t === 'p.name' || d.t === 'r.name') $('#top h1').textContent = e.target.value || '…'; }
+  if (d.t) { const [o, k] = ref(d.t); o[k] = e.target.value; save(); if (d.t === 'p.num' || d.t === 'p.name') $('#top h1').textContent = G.label(P); if (d.t === 'r.name') $('#top h1').textContent = e.target.value || '…'; }
   if (d.c) { ((P.check ||= {})[d.c] ||= {}).ok = e.target.checked; save(); }
   if (d.cn) { ((P.check ||= {})[d.cn] ||= {}).note = e.target.value; save(); }
 });
