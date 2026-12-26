@@ -13,6 +13,7 @@ export const TYPES = {
   window: { n: 'Вікно', kind: 'cut', w: 1400, h: 1400, f: 'xywhd', dn: 'Виступ підвіконня', c: '#3f86b5' },
   arch:   { n: 'Прохід', kind: 'cut', w: 900, h: 2100, y: 0, f: 'xwh', c: '#8a8072' },
   niche:  { n: 'Ніша', kind: 'cut', w: 600, h: 600, d: 100, f: 'xywhd', dn: 'Глибина ніші', c: '#8a8072' },
+  apron:  { n: 'Фартух', kind: 'box', x: 0, h: 600, d: 10, full: 'w', f: 'xywhd', dn: 'Товщина фартуха', c: '#5f9a86' },
   socket: { n: 'Розетка', kind: 'point', gang: 1, f: 'xyn', c: '#c4462f' },
   switch: { n: 'Вимикач', kind: 'point', gang: 1, f: 'xyn', c: '#c47a2f' },
   cable:  { n: 'Вивід кабелю', kind: 'point', dia: 25, f: 'xy', c: '#c4462f' },
@@ -272,6 +273,8 @@ export function itemFromPhoto(room, w, type, a, b = a) {
   else {
     it.x = R(x0); it.w = Math.max(5, R(x1 - x0)); it.ap += 'w';
     if (t.full !== 'h') { it.ap += 'h'; if (t.f.includes('y')) { it.y = Math.max(0, R(y0)); it.h = Math.max(5, R(y1) - it.y); it.ap += 'y'; } else it.h = Math.max(5, R(y1)); }
+    // від кута до кута — на всю стіну
+    const L = wlen(w); if (type === 'apron' && x0 < L * .04 && x1 > L * .96) { it.x = 0; it.w = null; it.ap = it.ap.replace(/[xw]/g, ''); }
   }
   return it;
 }
@@ -306,7 +309,7 @@ export function check(room) {
     for (let a = 0; a < rs.length; a++) for (let b = a + 1; b < rs.length; b++) {
       const p = rs[a].r, q = rs[b].r;
       if (p.draft.length || q.draft.length || (p.kind !== 'cut' && q.kind !== 'cut') || p.pts || q.pts) continue;
-      if ([rs[a].it.type, rs[b].it.type].some(t => t === 'radiator' || t === 'beam' || t === 'plinth')) continue;
+      if ([rs[a].it.type, rs[b].it.type].some(t => t === 'radiator' || t === 'apron' || t === 'beam' || t === 'plinth')) continue;
       if (p.x < q.x + q.w - 1 && q.x < p.x + p.w - 1 && p.y < q.y + q.h - 1 && q.y < p.y + p.h - 1)
         add('w', `${nm}: ${itemName(rs[a].it).toLowerCase()} накладається на ${itemName(rs[b].it).toLowerCase()}`, i);
     }
@@ -346,7 +349,9 @@ export function exportBazis(project) {
           return {
             name: wname(i), p: s.p.map(R), a: R(s.h), len: R(s.L), hl: R(s.hl), hr: R(s.hr), t: s.t, ext: R(s.ext), note: w.note || '',
             items: w.items.map(it => {
-              const r = resolve(room, w, it);
+              const r = resolve(room, w, it), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+              // вивід на фартусі стоїть на плитці, а не під нею
+              if (r.kind === 'point') w.items.filter(a => a.type === 'apron').forEach(a => { const q = resolve(room, w, a); if (!q.draft.length && cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h) r.z = Math.max(r.z, q.z + q.d); });
               return { type: it.type, name: itemName(it), note: it.note || '', kind: r.kind, round: r.round, x: R(r.x), y: R(r.y), w: R(r.w), h: R(r.h), z: R(r.z), d: R(r.d), draft: r.draft.length > 0, gang: it.gang || 0, vert: !!it.vert, m: it.m || '', photo: approx(it), ...(r.pts ? { med: it.med, dia: r.d, pts: r.pts.map(p => p.map(R)) } : {}) };
             })
           };

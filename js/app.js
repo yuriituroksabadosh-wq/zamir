@@ -1,7 +1,7 @@
 import * as G from './geo.js';
 import { plan, elev, marks, esc } from './draw.js';
 import * as K from './link.js';
-import { gray, corner } from './snap.js';
+import { gray, snap } from './snap.js';
 import * as DB from './store.js';
 import * as Laser from './laser.js';
 import { CHECK, HELP } from './texts.js';
@@ -141,7 +141,7 @@ function next() {
   if (p[0] === 'm') { // далі по стрілках, які додаток поставив до цього ж предмета
     const s = shot(), i = +p.slice(2), m = s.marks[i], c = pw(s), n = m.auto ? s.marks.findIndex((x, j) => j > i && x.auto && x.to.id === m.to.id && K.est(c.w, x.to) && vm(s)[j]) : -1;
     if (n > 0) return pick(n);
-    closePad(); if (again) { again = false; sel = null; tool = 'item'; } else if (!alive(s, m) && (m.t === 'ang' || mval(s, m) !== null)) sheet = 'what'; else sel = null;
+    closePad(); if (again) { again = false; sel = null; tool = 'item'; } else if (!alive(s, m) && !chk(s, m) && (m.t === 'ang' || mval(s, m) !== null)) sheet = 'what'; else sel = null;
     render(); return;
   }
   const all = [...main.querySelectorAll('[data-f]')], e = all[all.findIndex(x => x.dataset.f === p) + 1];
@@ -297,33 +297,37 @@ function over(s, edit) {
 const DEAD = '#fff';
 const alive = (s, m) => { const c = pw(s); return !!(c && K.find(c.w, m.to)); };
 const mval = (s, m) => { if (!m) return null; if (alive(s, m)) { const c = pw(s); return K.val(c.r, c.w, m.to); } const v = parseFloat(String(m.v).replace(',', '.')); return Number.isNaN(v) ? null : v; };
+// контрольна стрілка: те саме місце, міряне з другого боку. У БАЗИС не йде, лише звіряється
+const chk = (s, m) => { const c = pw(s), q = m?.chk, it = c && q && !alive(s, m) ? K.find(c.w, q) : null; if (!it || it[q.k + 'r'] === q.side) return null; const need = K.far(c.r, c.w, it, q.k), v = mval(s, m); return { it, k: q.k, side: q.side, need, d: need === null || v === null ? null : Math.round((v - need) * 100) / 100 }; };
+const chkC = q => q.d === null ? DEAD : Math.abs(q.d) > 5 ? '#ff9a8a' : '#a6e8b0';
 const vm = s => { const c = pw(s); return (s.marks || []).map((m, i) => {
   const on = R.f === s.id && i === sel;
   const hold = on;
   if (m.t === 'ang') { const ok = alive(s, m), v = mval(s, m); return { ...m, on, hold, big: v > 180, c: ok ? '#ffd400' : DEAD, v: v === null ? '?' : fmt(v) + '°' }; }
   if (m.t !== 'dim') return { ...m, v: m.v || '…', on, hold };
-  if (!alive(s, m)) return m.auto ? null : { ...m, v: fmt(mval(s, m)).replace('—', '?'), c: DEAD, on, hold };
+  if (!alive(s, m)) return m.auto ? null : { ...m, v: fmt(mval(s, m)).replace('—', '?'), c: chk(s, m) ? chkC(chk(s, m)) : DEAD, on, hold };
   const v = mval(s, m), p = m.auto ? c.map && K.place(c.r, c.w, c.map, m.to) : m;
   return p && { ...m, ...p, v: v === null ? '?' : (K.est(c.w, m.to) ? '≈ ' : '') + fmt(v), c: '#ffd400', on, hold };
 }); };
 const mk = (s, more, thin) => marks({ ...s, marks: [...vm(s), ...(more || [])].filter(Boolean) }, thin);
-const loose = () => { const n = shots.reduce((q, s) => q + (s.marks || []).filter(m => m.t === 'dim' && !m.auto && !alive(s, m)).length, 0); return n ? `<p class="mut">Білих стрілок без прив'язки: ${n}. Вони лишаться на фото, у БАЗИС не підуть.</p>` : ''; };
+const loose = () => { const n = shots.reduce((q, s) => q + (s.marks || []).filter(m => m.t === 'dim' && !m.auto && !alive(s, m) && !chk(s, m)).length, 0); return n ? `<p class="mut">Білих стрілок без прив'язки: ${n}. Вони лишаться на фото, у БАЗИС не підуть.</p>` : ''; };
 const isV = (s, m) => Math.abs((m.y2 - m.y) * s.h) > Math.abs((m.x2 - m.x) * s.w);
 // прив'язати стрілку до поля; колишня стрілка цього поля стає звичайною
 function tie(s, m, to, side) {
   const c = pw(s), it = K.find(c.w, to); if (!it) return;
   shots.filter(z => z.wid === s.wid).forEach(z => { const n = z.marks.length; z.marks = z.marks.filter(x => { if (x === m || x.to?.id !== to.id || x.to.k !== to.k) return true; if (x.auto) return false; x.v = mval(z, x) ?? ''; delete x.to; if (z !== s) DB.savePhoto(z); return true; }); if (z !== s && z.marks.length !== n) DB.savePhoto(z); });
-  const own = mval(s, m); if (side) K.flip(c.r, c.w, it, to.k, side);
+  const own = mval(s, m); delete m.chk; if (side) K.flip(c.r, c.w, it, to.k, side);
   m.to = { id: to.id, k: to.k }; if (own !== null) K.set(c.r, c.w, m.to, own);
 }
 // стрілки з числами, намальовані раніше за предмет чи кути, знаходять свої поля самі
 function relink(s) {
   const c = pw(s); if (!c?.map) return 0; let n = 0;
-  for (let go = true; go;) { go = false; for (const m of s.marks.filter(m => m.t === 'dim' && !m.auto && !alive(s, m) && mval(s, m) !== null)) { const q = pw(s), g = K.guess(q.r, q.w, q.map, [m.x, m.y], [m.x2, m.y2], s.w / s.h); if (g && !K.measured(q.r, q.w, g)) { tie(s, m, g, g.side); n++; go = true; } } }
+  for (let go = true; go;) { go = false; for (const m of s.marks.filter(m => m.t === 'dim' && !m.auto && !m.chk && !alive(s, m) && mval(s, m) !== null)) { const q = pw(s), g = K.guess(q.r, q.w, q.map, [m.x, m.y], [m.x2, m.y2], s.w / s.h); if (g && !K.measured(q.r, q.w, g)) { tie(s, m, g, g.side); n++; go = true; } } }
   return n;
 }
 // відв'язати: число лишається на стрілці, а поле заміру очищається, щоб у БАЗИС не пішло те, чого не видно
 function drop(s, m) {
+  delete m.chk; if (!alive(s, m)) return;
   const c = pw(s), to = m.to, it = K.find(c.w, to), v = mval(s, m), e = K.est(c.w, to); m.v = e ? '' : v ?? ''; delete m.to; if (e) return;
   if (K.isAng(to)) { // той самий кут може стояти й на фото сусідньої стіни
     const q = K.corner(c.r, c.w, to.k); if (!shots.some(z => z.marks?.some(x => x !== m && K.isAng(x.to) && alive(z, x) && K.corner(pw(z).r, pw(z).w, x.to.k) === q))) K.set(c.r, c.w, to, null);
@@ -334,7 +338,7 @@ function drop(s, m) {
 let again = false; // після чисел повернутись до розставляння предметів
 let armed = false, sheet = '', view = { k: 1, x: 0, y: 0 }, lift = 0, gr = {}, magnet = localStorage.magnet !== '0', col = '#ffd400';
 const COL = ['#ffd400', '#ff3b30', '#34d158', '#2f9bff', '#ffffff', '#15120f'];
-const lbl = (s, m) => { const c = pw(s); return alive(s, m) ? K.words(c.w, m.to, c.r) : m.t === 'ang' ? 'Кут, градуси' : m.t === 'txt' ? 'Напис' : 'Розмір'; };
+const lbl = (s, m) => { const c = pw(s), q = chk(s, m); return q ? 'Контроль: ' + G.itemName(q.it).toLowerCase() + (q.k === 'y' ? q.side === 'C' ? ' від стелі' : ' від підлоги' : q.side === 'R' ? ' від правого кута' : ' від лівого кута') : alive(s, m) ? K.words(c.w, m.to, c.r) : m.t === 'ang' ? 'Кут, градуси' : m.t === 'txt' ? 'Напис' : 'Розмір'; };
 function pick(i) { const s = shot(), m = s.marks[i]; sel = i; sheet = m.t === 'txt' ? 'what' : ''; render(); if (m.t === 'txt') $('#mtxt')?.focus(); else openPad('m.' + i, lbl(s, m)); }
 
 function whichWall(s) {
@@ -354,15 +358,16 @@ function vMark(s) {
   if (m.t === 'ang') return vAng(s, m);
   if (m.t === 'txt') return `<label class="tx">Напис<input id="mtxt" value="${esc(m.v)}" autocomplete="off" enterkeyhint="done"></label>`;
   const c = pw(s); if (!c) return whichWall(s);
-  const ok = alive(s, m), it = ok && m.to.id !== 'wall' ? K.find(c.w, m.to) : null, v = isV(s, vm(s)[sel] || m), rs = ok ? K.roles(c.w, m.to.id, v) : [], cur = ok && K.role(c.w, m.to), num = mval(s, m);
+  const q = chk(s, m), ok = alive(s, m) || !!q, to = q ? m.chk : m.to, it = q ? q.it : ok && to.id !== 'wall' ? K.find(c.w, to) : null, v = isV(s, vm(s)[sel] || m), rs = ok ? K.roles(c.w, to.id, v) : [], cur = q ? q.k + q.side : ok && K.role(c.w, to), num = mval(s, m);
   const LB = { x: it?.xr === 'R' ? 'Від правого кута' : 'Від лівого кута', y: it?.yr === 'C' ? 'Від стелі' : 'Від підлоги', w: 'Ширина', h: 'Висота', d: G.TYPES[it?.type]?.dn || 'Виступ зі стіни' };
   return `<h2>Що таке ${num === null ? 'цей розмір' : fmt(num)}?</h2><div class="chips"><button data-act="mtie" data-id="wall" style="--c:#ffd400" aria-pressed="${ok && !it}">${v ? 'Висота стелі' : 'Довжина стіни'}</button>${[...c.w.items].reverse().filter(x => K.roles(c.w, x.id, v).length).map(x => `<button data-act="mtie" data-id="${x.id}" style="--c:${G.color(x)}" aria-pressed="${it === x}">${esc(G.itemName(x))}</button>`).join('')}${ok ? '<button data-act="mtie" data-id="" style="--c:#999">Просто підпис</button>' : ''}</div>
     ${rs.length > 1 ? `<div class="seg wrap">${rs.map(([k, n]) => `<button data-act="mrole" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>` : ''}
-    ${it ? `<div class="flds">${K.fields(it).filter(k => k !== m.to.k).map(k => fld(`o.${it.id}.${k}`, LB[k], { need: 'xy'.includes(k), est: it.ap?.includes(k), l: G.itemName(it) + ': ' + LB[k].toLowerCase() })).join('')}</div><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}/i/${it.id}">Докладно: ${esc(G.itemName(it))}</button><button class="b red" data-act="mitem">Прибрати предмет</button></div>`
+    ${q ? `<p class="mut">Контрольна стрілка, у БАЗИС не йде. ${q.need === null ? 'Звірити ще нема з чим.' : `За рештою чисел має бути ${fmt(q.need)}${q.d === null ? '.' : q.d ? `, тут ${fmt(num)}: різниця ${fmt(Math.abs(q.d))} мм.` : ', сходиться.'}`}</p>` : ''}
+    ${it ? `<div class="flds">${K.fields(it).filter(k => q || k !== m.to.k).map(k => fld(`o.${it.id}.${k}`, LB[k], { need: 'xy'.includes(k), est: it.ap?.includes(k), l: G.itemName(it) + ': ' + LB[k].toLowerCase() })).join('')}</div><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}/i/${it.id}">Докладно: ${esc(G.itemName(it))}</button><button class="b red" data-act="mitem">Прибрати предмет</button></div>`
       : ok ? '' : `<p class="mut">Або новий предмет:</p><div class="chips">${G.PHOTO_TYPES.filter(k => k !== 'run').filter(k => (v ? /[yh]/ : /[xw]/).test(G.TYPES[k].f)).map(k => `<button data-act="mnew" data-k="${k}" style="--c:${G.TYPES[k].c}">+ ${G.TYPES[k].n}</button>`).join('')}</div>`}`;
 }
 function vBazis(s) {
-  const c = pw(s), n = s.marks.filter(m => m.t === 'dim' && !m.auto && !alive(s, m)).length, H = K.val(c.r, c.w, { id: 'wall', k: 'H' }), no = z => `<span class="q">${z}</span>`;
+  const c = pw(s), n = s.marks.filter(m => m.t === 'dim' && !m.auto && !alive(s, m) && !chk(s, m)).length, H = K.val(c.r, c.w, { id: 'wall', k: 'H' }), no = z => `<span class="q">${z}</span>`;
   const row = it => { const q = K.fields(it).filter(k => 'xy'.includes(k) && it[k] === null).map(k => k === 'x' ? 'від кута' : 'від підлоги'); return `<li>${esc(G.itemName(it))}: ${q.length ? no('бракує ' + q.join(' і ')) : G.approx(it) ? 'є приблизні числа' : 'заміряно'}</li>`; };
   return `<h2>У БАЗИС піде</h2><ul class="bl"><li>Стіна ${G.wname(c.i)}: довжина ${c.w.len === null ? no('?') : fmt(c.w.len)}, висота ${H === null ? no('?') : fmt(H)}</li>${c.w.items.map(row).join('')}</ul>${n ? `<p class="mut">Стрілок без прив'язки: ${n} (білі числа). У БАЗИС вони не підуть. Торкнись числа й вибери, що це.</p>` : ''}
     <button class="big" data-act="bazis">Файл для БАЗИСу</button><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}">Розгортка стіни ${G.wname(c.i)}</button><button class="b" data-act="snap">Фото іншої стіни</button></div>`;
@@ -376,7 +381,7 @@ function vPhoto() {
   const tip = cal ? (cur ? `Постав мітки на кути: ${esc(cur.n).toLowerCase()}` : 'Що видно з усіма чотирма кутами?') : tool === 'item' ? (ptype === 'run' ? (trace ? 'Торкнись наступного повороту або кінця труби' : 'Торкнись, де починається труба') : `${G.isTap(ptype) ? 'Торкнись місця' : 'Проведи з кута в кут'}: ${G.TYPES[ptype].n.toLowerCase()}`)
     : tool === 'ang' ? ['Торкнись однієї сторони кута', 'Тепер самого кута', 'Тепер другої сторони'][angp.length] : tool === 'txt' ? 'Проведи від місця до напису або просто торкнись' : armed ? 'Проведи від точки до точки' : !s.marks.length ? 'Проведи пальцем від точки до точки' : m && m.t !== 'txt' ? 'Кінці можна перетягнути' : '';
   const bar = cal ? `<div class="cx">${cur ? `<button class="b gold" data-act="phok">Кути на місці</button>${c.refs.length > 1 ? '<button class="b" data-act="phref" data-id="">Інша опора</button>' : ''}` : c.refs.map(x => `<button class="b" data-act="phref" data-id="${x.id}">${esc(x.n)}</button>`).join('')}<button class="b" data-act="tool" data-v="dim">Без кутів</button></div>`
-    : m ? `<div class="cx">${m.t === 'txt' ? '' : `<button class="b num" data-act="num" aria-label="Змінити число">${vm(s)[sel]?.v || '?'}</button>`}<button class="b wh" data-act="sheet" data-v="what">${m.t === 'txt' ? 'Змінити напис' : alive(s, m) ? esc(lbl(s, m)) : 'Що це?'}</button><button class="ic" data-act="mcol" aria-label="Змінити колір"><span style="background:${m.col || '#ffd400'}"></span></button><button class="ic red" data-act="mdel" aria-label="Видалити">${icon('bin')}</button><button class="ic" data-act="mdone" aria-label="Готово">✓</button></div>`
+    : m ? `<div class="cx">${m.t === 'txt' ? '' : `<button class="b num" data-act="num" aria-label="Змінити число">${vm(s)[sel]?.v || '?'}</button>`}<button class="b wh" data-act="sheet" data-v="what">${m.t === 'txt' ? 'Змінити напис' : alive(s, m) || chk(s, m) ? esc(lbl(s, m)) : 'Що це?'}</button><button class="ic" data-act="mcol" aria-label="Змінити колір"><span style="background:${m.col || '#ffd400'}"></span></button><button class="ic red" data-act="mdel" aria-label="Видалити">${icon('bin')}</button><button class="ic" data-act="mdone" aria-label="Готово">✓</button></div>`
     : `${tool === 'item' ? `<div class="strip">${trace ? '<button data-act="phend" style="--c:#ffd400">Труба закінчилась</button>' : ''}${G.PHOTO_TYPES.map(k => `<button data-act="phtype" data-k="${k}" aria-pressed="${k === ptype}" style="--c:${G.TYPES[k].c}">${G.TYPES[k].n}</button>`).join('')}</div>` : ''}<div class="tb">${rb('dim', 'Розмір', 'data-act="tool" data-v="dim"', tool === 'dim' && armed)}${rb('ang', 'Кут', 'data-act="tool" data-v="ang"', tool === 'ang')}${rb('txt', 'Напис', 'data-act="tool" data-v="txt"', tool === 'txt')}${rb('item', 'Предмет', 'data-act="tool" data-v="item"', tool === 'item', !c)}${rb('baz', 'БАЗИС', 'data-act="sheet" data-v="baz"', false, !c)}</div>`;
   const body = sheet === 'wall' ? whichWall(s) : sheet === 'what' ? vMark(s) : sheet === 'baz' && c ? vBazis(s) : sheet === 'menu' ? vMenu(s) : '';
   return { title: c ? `Стіна ${G.wname(c.i)}${P.rooms.length > 1 ? ', ' + c.r.name : ''}` : 'Фото', back: '#p/' + P.id, menu: 1, html: `<div id="stage"><div class="edit" id="ed"><img src="${url(s)}" alt="Фото заміру" draggable="false"><svg viewBox="0 0 ${s.w} ${s.h}">${layer(s)}</svg></div></div>
@@ -418,12 +423,13 @@ function snapTo(s, p, no = {}) {
   const b = $('#ed').getBoundingClientRect(), d = q => Math.hypot((q[0] - p[0]) * b.width, (q[1] - p[1]) * b.height), far = q => !no.from || Math.hypot((q[0] - no.from[0]) * b.width, (q[1] - no.from[1]) * b.height) > 16;
   const near = (a, r) => { const q = a.filter(q => q.every(v => v >= 0 && v <= 1) && far(q) && d(q) < r).sort((x, y) => d(x) - d(y))[0]; return q && { p: [...q], hot: 1 }; };
   const E = vm(s).flatMap((m, i) => !m || m.t === 'txt' ? [] : ends(m).filter((_, k) => i !== no.i || (no.k >= 0 && k !== no.k && m.t === 'ang')).map(([X, Y]) => [m[X], m[Y]])).concat(no.pts || []);
-  let r = near(E, 20); if (r) return r;
+  let r = near(E, no.cal ? 8 : 20); if (r) return r;
   const c = pw(s), Q = []; if (c?.map && !no.cal) { Q.push(G.photoRefs(c.r, c.w)[0].c.map(c.map.toPhoto)); c.w.items.forEach(it => { const q = G.resolve(c.r, c.w, it); if (!q.pts && !q.draft.length && q.kind !== 'point') Q.push([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(c.map.toPhoto)); }); }
   r = near(Q.flat(), 16); if (r) return r;
-  if (gr.g && gr.id === s.id) { const g = gr.g, q = corner(g, p[0] * g.w - .5, p[1] * g.h - .5, Math.min(60, 15 / b.width * g.w)); r = q && near([[(q[0] + .5) / g.w, (q[1] + .5) / g.h]], 17); if (r) return r; }
+  const g = gr.id === s.id && gr.g, f = g && snap(g, p[0] * g.w - .5, p[1] * g.h - .5, Math.max(4, Math.min(45, 11 / b.width * g.w))), F = f ? [[(f.p[0] + .5) / g.w, (f.p[1] + .5) / g.h]] : [];
+  if (f?.corner) { r = near(F, 14); if (r) return r; }
   const L = Q.flatMap(q => q.map((a, i) => { const z = q[(i + 1) % 4], x = (z[0] - a[0]) * b.width, y = (z[1] - a[1]) * b.height, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * b.width * x + (p[1] - a[1]) * b.height * y) / (x * x + y * y || 1))); return [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t]; }));
-  return near(L, 9) || { p };
+  return near(L, 9) || near(F, 14) || { p };
 }
 const cl = v => Math.max(0, Math.min(1, v));
 function bindEditor() {
@@ -635,17 +641,23 @@ const A = {
     const s = shot(), m = s.marks[sel], c = pw(s), v = isV(s, vm(s)[sel] || m);
     mutate(() => {
       if (!id) { drop(s, m); return; }
-      if (alive(s, m) && m.to.id !== id) drop(s, m);
+      if (alive(s, m) ? m.to.id !== id : m.chk) drop(s, m);
       // перша роль, яку ще не заміряно; бік — той, до якого стрілка ближче
-      const rs = K.roles(c.w, id, v).map(x => x[0]), mx = (m.x + m.x2) / 2, my = (m.y + m.y2) / 2, k = rs.find(k => !K.measured(c.r, c.w, { id, k: id === 'wall' ? k : k[0] })) || rs[0], it = c.w.items.find(x => x.id === id);
+      const rs = K.roles(c.w, id, v).map(x => x[0]), my0 = alive(s, m) && m.to.id === id, mx = (m.x + m.x2) / 2, my = (m.y + m.y2) / 2; let k = rs.find(k => !K.measured(c.r, c.w, { id, k: id === 'wall' ? k : k[0] })); const it = c.w.items.find(x => x.id === id);
+      if (my0) return;
+      // усе вже заміряно: ця стрілка звіряє відстань з другого боку
+      const z = !k && id !== 'wall' && rs.find(q => 'xy'.includes(q[0]) && q[1] !== it[q[0] + 'r']); if (z) { m.chk = { id, k: z[0], side: z[1] }; return; }
+      k ||= rs[0];
       const side = id === 'wall' || !'xy'.includes(k[0]) ? '' : k[0] === 'x' ? (it.x === null || it.ap?.includes('x') ? (mx > .5 ? 'R' : 'L') : it.xr) : it.y === null || it.ap?.includes('y') ? (my < .35 ? 'C' : 'F') : it.yr;
       tie(s, m, { id, k: side ? k[0] : k }, side);
     }); DB.savePhoto(s); sel = s.marks.indexOf(m); render();
   },
   mrole({ k }) {
-    const s = shot(), m = s.marks[sel], c = pw(s), it = K.find(c.w, m.to), id = m.to.id, side = id !== 'wall' && 'xy'.includes(k[0]) ? k[1] : '', to = { id, k: side ? k[0] : k };
+    const s = shot(), m = s.marks[sel], c = pw(s), it = K.find(c.w, m.to || m.chk), id = (m.to || m.chk).id, side = id !== 'wall' && 'xy'.includes(k[0]) ? k[1] : '', to = { id, k: side ? k[0] : k };
     mutate(() => {
-      if (side && m.to.k === k[0]) { if (it.ap?.includes(k[0])) K.flip(c.r, c.w, it, k[0], side); else it[k[0] === 'x' ? 'xr' : 'yr'] = side; return; }
+      // з другого боку вже міряно іншою стрілкою: не затираємо, звіряємо
+      if (side && m.to?.k !== k[0] && it[k[0] + 'r'] !== side && K.measured(c.r, c.w, { id, k: k[0] })) { drop(s, m); m.chk = { id, k: k[0], side }; return; }
+      if (side && m.to?.k === k[0]) { if (it.ap?.includes(k[0])) K.flip(c.r, c.w, it, k[0], side); else it[k[0] === 'x' ? 'xr' : 'yr'] = side; return; }
       // число належить стрілці: зі старого поля забираємо, у нове кладемо
       drop(s, m);
       if (side) it[k[0] === 'x' ? 'xr' : 'yr'] = side;
@@ -662,7 +674,7 @@ const A = {
   zoom1() { view = { k: 1, x: 0, y: 0 }; fit(); }, magnet() { magnet = !magnet; localStorage.magnet = magnet ? '1' : '0'; render(); },
   mcol() { const s = shot(), m = s.marks[sel]; mutate(() => { m.col = col = COL[(COL.indexOf(m.col || COL[0]) + 1) % COL.length]; }); DB.savePhoto(s); render(); },
   mdel() { const s = shot(); mutate(() => { const m = s.marks[sel]; if (!m.auto && alive(s, m)) drop(s, m); s.marks.splice(sel, 1); }); DB.savePhoto(s); sel = null; sheet = ''; render(); },
-  mitem() { const s = shot(), c = pw(s), id = s.marks[sel].to.id; mutate(() => { del(c.w.items, K.find(c.w, { id })); shots.forEach(z => { const n = z.marks?.length; z.marks = (z.marks || []).filter(m => m.to?.id !== id); if (n !== z.marks.length) DB.savePhoto(z); }); }); sel = null; sheet = ''; render(); toast('Прибрано. Стрілка вгорі поверне'); },
+  mitem() { const s = shot(), c = pw(s), id = (s.marks[sel].to || s.marks[sel].chk).id; mutate(() => { del(c.w.items, K.find(c.w, { id })); shots.forEach(z => { const n = z.marks?.length; z.marks = (z.marks || []).filter(m => m.to?.id !== id && m.chk?.id !== id); if (n !== z.marks.length) DB.savePhoto(z); }); }); sel = null; sheet = ''; render(); toast('Прибрано. Стрілка вгорі поверне'); },
 
   phref({ id }) { const s = shot(); if (id) { s.cal = { ref: id, q: [[.2, .8], [.8, .8], [.8, .2], [.2, .2]] }; calib = true; } else { delete s.cal; calib = false; } DB.savePhoto(s); render(); },
   phok() { const s = shot(); if (!pw(s)?.map) return toast('Кути перекручені: перевір, щоб мітки не помінялись місцями'); calib = false; const s1 = shot(); let n = 0; mutate(() => { n = relink(s1); }); if (n) toast('Прив\'язано стрілок: ' + n); else undo.pop(); DB.savePhoto(s1); render(); },

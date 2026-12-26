@@ -82,8 +82,16 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
 }
 // прилипання до кута на фото: косий прямокутник із шумом
 {
-  const { gray, corner } = await import('../js/snap.js'), w = 200, h = 160, data = new Uint8ClampedArray(w * h * 4); let rnd = 7; const R = () => (rnd = rnd * 16807 % 2147483647) / 2147483647 - .5;
+  const { gray, snap } = await import('../js/snap.js'), w = 200, h = 160, data = new Uint8ClampedArray(w * h * 4); let rnd = 7; const R = () => (rnd = rnd * 16807 % 2147483647) / 2147483647 - .5;
   const C = [60.3, 50.7], a = .15; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (const i of [.25, .75]) for (const j of [.25, .75]) { const X = x - .5 + i - C[0], Y = y - .5 + j - C[1]; s += X * Math.cos(a) + Y * Math.sin(a) > 0 && -X * Math.sin(a) + Y * Math.cos(a) > 0 ? 1 : 0; } const v = 170 + s / 4 * 45 + R() * 12; data.set([v, v, v, 255], (y * w + x) * 4); }
-  const g = gray({ width: w, height: h, data }), q = corner(g, 70, 42, 20); assert.ok(q && Math.hypot(q[0] - C[0], q[1] - C[1]) < 1.2, String(q)); assert.equal(corner(g, 20, 120, 15), null, 'на рівному місці не липне'); assert.equal(corner(g, 58, 100, 12), null, 'на прямому краю не липне'); corner(g, 0, 0, 20); corner(g, 199, 159, 20);
+  const g = gray({ width: w, height: h, data }), q = snap(g, 64, 45, 20); assert.ok(q?.corner && Math.hypot(q.p[0] - C[0], q.p[1] - C[1]) < 1.5, JSON.stringify(q)); assert.equal(snap(g, 20, 120, 12), null, 'на рівному місці не липне');
+  const e = snap(g, 120, 66, 12); assert.ok(e && !e.corner && Math.abs(-(e.p[0] - C[0]) * Math.sin(a) + (e.p[1] - C[1]) * Math.cos(a)) < .8, 'на краю липне до краю ' + JSON.stringify(e)); snap(g, 0, 0, 20); snap(g, 199, 159, 20);
+}
+// фартух: на всю стіну, розетка на ньому стоїть на плитці, звірка від стелі
+{
+  const G = await import('../js/geo.js'), K = await import('../js/link.js'), room = G.newRoom('one', 'к'), w = room.walls[0]; w.len = 4595; room.h = 2564;
+  const it = G.newItem('apron'); it.y = 908; w.items.push(it); assert.equal(K.far(room, w, it, 'y'), 1056);
+  const so = G.newItem('socket'); so.x = 500; so.y = 1000; w.items.push(so); const lo = G.newItem('socket'); lo.x = 500; lo.y = 300; w.items.push(lo);
+  const f = G.exportBazis({ id: 'x', name: 'x', rooms: [room] }).rooms[0].walls[0].items; assert.deepEqual([f[0].x, f[0].y, f[0].w, f[0].h, f[0].d, f[0].draft], [0, 908, 4595, 600, 10, false]); assert.equal(f[1].z, 10); assert.equal(f[2].z, 0);
 }
 console.log('geo: ok');

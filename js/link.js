@@ -69,6 +69,11 @@ export function flip(room, w, it, k, side) {
   if (num(it[k])) { const r = resolve(room, w, it), full = k === 'x' ? wlen(w) : r.ceil; it[k] = Math.max(0, Math.round((full - it[k] - (toC(it) ? 0 : k === 'x' ? r.w : r.h)) * 100) / 100); }
   it[s] = side;
 }
+// скільки мало б бути з другого боку: від стелі, коли міряно від підлоги, і навпаки
+export function far(room, w, it, k) {
+  if (!num(it[k])) return null; const r = resolve(room, w, it);
+  return Math.round(((k === 'x' ? wlen(w) : r.ceil) - it[k] - (toC(it) ? 0 : k === 'x' ? r.w : r.h)) * 100) / 100;
+}
 // що саме міряє стрілка: порівнюємо її кінці з кутами стіни й краями предметів
 export function guess(room, w, map, a, b, asp) {
   let A = map.toWall(a), B = map.toWall(b), pa = a, pb = b;
