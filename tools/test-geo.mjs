@@ -72,6 +72,11 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   K.set(R, W, { id: win.id, k: 'w' }, 1410); assert.ok(!win.ap.includes('w')); K.keep(R, () => { W.len = 4000; }); assert.equal(win.w, 1410); near(win.x, 994);
   so.x = 600; delete so.ap; K.flip(R, W, so, 'x', 'L'); assert.equal(so.x, 3400); win.x = 900; K.flip(R, W, win, 'x', 'R'); assert.equal(win.x, 4000 - 900 - 1410);
   assert.equal(K.words(W, { id: so.id, k: 'x' }), 'Розетка: від лівого кута до центру'); assert.equal(K.val(R, W, { id: 'нема', k: 'x' }), null);
+  // кути: праворуч тримає своя стіна, ліворуч — попередня
+  { const Q = G.newRoom('gg', 'к'), [a, b] = Q.walls; assert.deepEqual(K.corners(Q, a), ['aR']); assert.equal(K.cornerName(Q, b, 'aL'), 'Кут ліворуч, стіни А–Б'); assert.equal(K.val(Q, b, { id: 'wall', k: 'aL' }), null);
+    K.set(Q, b, { id: 'wall', k: 'aL' }, 94); assert.deepEqual([a.a, a.am, K.val(Q, a, { id: 'wall', k: 'aR' })], [94, true, 94]); K.set(Q, a, { id: 'wall', k: 'aR' }, null); assert.deepEqual([a.a, a.am], [90, false]);
+    const Z = G.newRoom('rect', 'к'); K.set(Z, Z.walls[0], { id: 'wall', k: 'aL' }, 88); assert.equal(Z.walls[3].a, 88);
+    assert.deepEqual(K.guessCorner(R, W, M(), real([3620, 1200]), 4 / 3), { id: 'wall', k: 'aR' }); assert.equal(K.guessCorner(R, W, M(), real([1800, 1200]), 4 / 3), null); }
   // інша висота на другій стіні не чіпає першу
   const W2 = G.newWall(2000); R.walls.push(W2); K.set(R, W2, { id: 'wall', k: 'H' }, 2600); assert.deepEqual([R.h, W2.hl, W2.hr], [2705, 2600, 2600]);
 }

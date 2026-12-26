@@ -123,6 +123,17 @@ export function marks(ph) {
   return (ph.marks || []).map((m, i) => {
     const x = m.x * W, y = m.y * H;
     if (m.t === 'txt') return label(x, y, m.v, f, i, m.c, m.on);
+    if (m.t === 'ang') {
+      const P = [[m.x, m.y], [m.xv, m.yv], [m.x2, m.y2]].filter(p => p[0] !== undefined).map(p => [p[0] * W, p[1] * H]), dot = p => `<circle cx="${p[0]}" cy="${p[1]}" r="${f * (m.hold ? .75 : .25)}" fill="${m.hold ? '#ffd40055' : '#ffd400'}" stroke="#15120f" stroke-width="${f * .1}"/>`;
+      let q = 'M' + P.map(p => p.join(' ')).join('L'), at = null;
+      if (P[2]) {
+        const [a, v, b] = P, u = [a, b].map(p => { const l = Math.hypot(p[0] - v[0], p[1] - v[1]) || 1; return [(p[0] - v[0]) / l, (p[1] - v[1]) / l, l]; }), r = Math.min(f * 2.2, u[0][2] * .6, u[1][2] * .6), s = u[0][0] * u[1][1] - u[0][1] * u[1][0] > 0 ? 1 : 0, big = m.big ? 1 : 0;
+        q += `M${v[0] + u[0][0] * r} ${v[1] + u[0][1] * r}A${r} ${r} 0 ${big} ${big ? 1 - s : s} ${v[0] + u[1][0] * r} ${v[1] + u[1][1] * r}`;
+        let mx = u[0][0] + u[1][0], my = u[0][1] + u[1][1], l = Math.hypot(mx, my); if (l < .1) { mx = -u[0][1]; my = u[0][0]; l = 1; } if (big) l = -l;
+        at = [v[0] + mx / l * f * 3.4, v[1] + my / l * f * 3.4].map((z, j) => Math.max(f * 2, Math.min([W, H][j] - f * 2, z)));
+      }
+      return `<path d="${q}" stroke="#15120f" stroke-width="${f * .3}" fill="none"/><path d="${q}" stroke="${m.c || '#ffd400'}" stroke-width="${f * (m.on ? .22 : .15)}" fill="none"/>` + (m.hold || P.length < 3 ? P.map(dot).join('') : '') + (m.v && at ? label(at[0], at[1], m.v, f, i, m.c, m.on) : '');
+    }
     const x2 = m.x2 * W, y2 = m.y2 * H, a = Math.atan2(y2 - y, x2 - x), q = f * .5;
     const tick = (px, py) => `M${px + Math.sin(a) * q} ${py - Math.cos(a) * q}L${px - Math.sin(a) * q} ${py + Math.cos(a) * q}`;
     const p = `M${x} ${y}L${x2} ${y2}${tick(x, y)}${tick(x2, y2)}`;

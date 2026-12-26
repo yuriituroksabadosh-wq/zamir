@@ -11,7 +11,7 @@ const today = d => new Date(d).toLocaleDateString('uk-UA');
 const IC = { bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', back: 'M15 5l-7 7 7 7', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', laser: 'M3 12h12M19 12h.01M18 7l2-2M18 17l2 2M3 8v8' };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 
-let P = null, list = [], shots = [], urls = {}, undo = [], pad = null, dev = null, tape = {}, tool = 'dim', textMark = '', ptype = 'socket', calib = false, trace = null, drawing = false, sel = null, grip = false, quick = null, inst = null, lastHash = null;
+let P = null, list = [], shots = [], urls = {}, undo = [], pad = null, dev = null, tape = {}, tool = 'dim', textMark = '', ptype = 'socket', calib = false, trace = null, drawing = false, sel = null, grip = false, angp = [], quick = null, inst = null, lastHash = null;
 
 // ---------- маршрут: #p/ID/r/ID/w/ID/i/ID
 const parse = () => { const a = location.hash.slice(1).split('/'), o = {}; for (let i = 0; i < a.length; i += 2) o[a[i]] = a[i + 1] || true; return o; };
@@ -63,6 +63,7 @@ function ref(p) {
   if (k === 'o') return [pw(shot())?.w.items.find(i => i.id === rest[0]), rest[1]];
   return [{ p: P, r: room(), w: wall(), i: item() }[k], key];
 }
+const isDeg = p => p === 'w.a' || (p[0] === 'm' && shot()?.marks[+p.slice(2)]?.t === 'ang');
 const getv = p => { if (p[0] === 'm') return mval(shot(), shot().marks[+p.slice(2)]); const [o, k] = ref(p); return o?.[k] ?? null; };
 function setv(p, v) {
   if (p[0] === 'k') { tape[p.slice(2)] = v; tryTape(); return; }
@@ -83,7 +84,8 @@ function tryTape() {
   if (!c) return;
   const an = G.tapeAngle(a || 1000, b || 1000, c);
   if (!an) return toast('Такого трикутника не буває, перевір числа');
-  setv('w.a', Math.round(an * 100) / 100); toast('Кут ' + fmt(getv('w.a')) + '°');
+  const f = R.f ? 'm.' + sel : 'w.a', big = R.f && getv(f) > 180, v = Math.round((big ? 360 - an : an) * 100) / 100;
+  setv(f, v); toast('Кут ' + fmt(v) + '°');
 }
 
 // ---------- клавіатура для чисел
@@ -126,9 +128,9 @@ function evalPad(s, isLen = true) {
 // true, якщо число прийнято або вводити нема чого
 function commit() {
   if (!pad || !pad.s) return true;
-  const v = pad.s === 'c' ? null : evalPad(pad.s, pad.p !== 'w.a');
+  const v = pad.s === 'c' ? null : evalPad(pad.s, !isDeg(pad.p));
   const { p } = pad; pad.s = '';
-  if (v !== null && (Number.isNaN(v) || v < 0 || v > 100000 || (p === 'w.a' && (v < 10 || v > 350)) || (['w.len', 'r.h', 'i.w', 'i.h', 'i.dia'].includes(p) && v === 0) || (p[0] === 's' && v === 0) || (v === 0 && /^o\..*\.[wh]$/.test(p)) || (v === 0 && p[0] === 'm' && ['w', 'h', 'len', 'mid', 'top', 'H', 'hl', 'hr'].includes(ref(p)[0].to?.k)))) { toast('Число не підходить'); show(); return false; }
+  if (v !== null && (Number.isNaN(v) || v < 0 || v > 100000 || (isDeg(p) && (v < 10 || v > 350)) || (['w.len', 'r.h', 'i.w', 'i.h', 'i.dia'].includes(p) && v === 0) || (p[0] === 's' && v === 0) || (v === 0 && /^o\..*\.[wh]$/.test(p)) || (v === 0 && p[0] === 'm' && ['w', 'h', 'len', 'mid', 'top', 'H', 'hl', 'hr'].includes(ref(p)[0].to?.k)))) { toast('Число не підходить'); show(); return false; }
   setv(p, v); return true;
 }
 function next() {
@@ -294,8 +296,9 @@ const alive = (s, m) => { const c = pw(s); return !!(c && K.find(c.w, m.to)); };
 const mval = (s, m) => { if (!m) return null; if (alive(s, m)) { const c = pw(s); return K.val(c.r, c.w, m.to); } const v = parseFloat(String(m.v).replace(',', '.')); return Number.isNaN(v) ? null : v; };
 const vm = s => { const c = pw(s); return (s.marks || []).map((m, i) => {
   const on = R.f === s.id && i === sel;
-  if (m.t !== 'dim') return { ...m, on };
   const hold = on && grip;
+  if (m.t === 'ang') { const ok = alive(s, m), v = mval(s, m); return { ...m, on, hold, big: v > 180, c: ok ? '#ffd400' : DEAD, v: v === null ? '?' : fmt(v) + '°' }; }
+  if (m.t !== 'dim') return { ...m, on };
   if (!alive(s, m)) return m.auto ? null : { ...m, v: fmt(mval(s, m)).replace('—', '?'), c: DEAD, on, hold };
   const v = mval(s, m), p = m.auto ? c.map && K.place(c.r, c.w, c.map, m.to) : m;
   return p && { ...m, ...p, v: v === null ? '?' : (K.est(c.w, m.to) ? '≈ ' : '') + fmt(v), c: '#ffd400', on, hold };
@@ -316,8 +319,17 @@ function relink(s) {
   for (let go = true; go;) { go = false; for (const m of s.marks.filter(m => m.t === 'dim' && !m.auto && !alive(s, m) && mval(s, m) !== null)) { const q = pw(s), g = K.guess(q.r, q.w, q.map, [m.x, m.y], [m.x2, m.y2], s.w / s.h); if (g && !K.measured(q.r, q.w, g)) { tie(s, m, g, g.side); n++; go = true; } } }
   return n;
 }
+// відв'язати: число лишається на стрілці, а поле заміру очищається, щоб у БАЗИС не пішло те, чого не видно
+function drop(s, m) {
+  const c = pw(s), to = m.to, it = K.find(c.w, to), v = mval(s, m), e = K.est(c.w, to); m.v = e ? '' : v ?? ''; delete m.to; if (e) return;
+  if (K.isAng(to)) { // той самий кут може стояти й на фото сусідньої стіни
+    const q = K.corner(c.r, c.w, to.k); if (!shots.some(z => z.marks?.some(x => x !== m && K.isAng(x.to) && alive(z, x) && K.corner(pw(z).r, pw(z).w, x.to.k) === q))) K.set(c.r, c.w, to, null);
+  }
+  else if (to.id === 'wall') { if (to.k !== 'H') c.w[to.k] = null; else if (to.rh) c.r.h = null; else c.w.hl = c.w.hr = null; }
+  else { const d = G.newItem(it.type)[to.k]; it[to.k] = d; if (d !== null && 'wh'.includes(to.k)) it.ap = (it.ap || '') + to.k; }
+}
 let again = false; // після чисел повернутись до розставляння предметів
-function pick(i) { const s = shot(), c = pw(s), m = s.marks[i]; sel = i; render(); openPad('m.' + i, alive(s, m) ? K.words(c.w, m.to) : 'Розмір на фото'); }
+function pick(i) { const s = shot(), c = pw(s), m = s.marks[i]; sel = i; render(); openPad('m.' + i, alive(s, m) ? K.words(c.w, m.to, c.r) : m.t === 'ang' ? 'Кут, градуси' : 'Розмір на фото'); }
 
 function whichWall(s) {
   return `<h2>Яка це стіна?</h2><div class="row">${P.rooms.flatMap(r => r.walls.map((w, i) => `<button class="b" data-act="phwall" data-r="${r.id}" data-w="${w.id}">${P.rooms.length > 1 ? esc(r.name) + ', ' : ''}стіна ${G.wname(i)}</button>`)).join('')}</div>
@@ -331,14 +343,23 @@ function phItems(s) {
   if (ptype === 'run') { const t = c.w.items.find(x => x.id === trace); return `<p class="mut">${t ? 'Торкнись <b>наступного повороту</b> або кінця труби.' : 'Торкнись місця, де <b>починається труба</b>.'} Лінія сама стає рівно.</p>${t ? '<div class="row"><button class="b" data-act="phend">Труба закінчилась</button></div>' : ''}`; }
   return `<p class="mut">${G.isTap(ptype) ? 'Торкнись місця на фото' : 'Проведи з кута в кут'}: <b>${G.TYPES[ptype].n}</b>. Стрілки з'являться самі, введеш заміряні числа.</p>`;
 }
+function vAng(s, m, del) {
+  const c = pw(s), ok = alive(s, m), v = mval(s, m), ks = c ? K.corners(c.r, c.w) : [], me = s.id + sel; if (tape.me !== me) tape = { me };
+  const last = ok && m.to.k === 'aR' && !c.r.closed && c.i === c.r.walls.length - 1;
+  return `<div id="mk" class="card"><div class="mkh">${fld('m.' + sel, ok ? K.words(c.w, m.to, c.r) : 'Кут на фото', { need: 1, u: '°' })}${del}</div>
+    ${c ? `<h2 style="margin-top:12px">Що це?</h2><div class="chips">${ks.map(k => `<button data-act="mang" data-k="${k}" style="--c:#ffd400" aria-pressed="${ok && m.to.k === k}">${K.cornerName(c.r, c.w, k)}</button>`).join('')}${ok ? '<button data-act="mtie" data-id="" style="--c:#fff">Просто підпис</button>' : ''}</div>${last ? '<p class="mut">Сусідньої стіни ще немає. Кут запам\'ятався і спрацює, коли додаси її.</p>' : ''}` : ''}
+    ${ok && v !== null ? `<div class="seg"><button data-act="mbig" data-v="" aria-pressed="${v <= 180}">Внутрішній кут<br>${fmt(v > 180 ? 360 - v : v)}°</button><button data-act="mbig" data-v="1" aria-pressed="${v > 180}">Виступ у кімнату<br>${fmt(v > 180 ? v : 360 - v)}°</button></div>` : ''}
+    <h2 style="margin-top:12px">Порахувати рулеткою</h2><p class="mut">Відклади від кута по кожній стороні й заміряй між мітками. 1414 означає рівно 90°.</p><div class="flds">${fld('k.a', 'По одній стороні', { v: tape.a ?? 1000 })}${fld('k.b', 'По другій стороні', { v: tape.b ?? 1000 })}${fld('k.c', 'Між мітками', { ph: '1414' })}</div></div>`;
+}
 // під фото: що означає вибрана стрілка
 function vMark(s) {
   const m = s.marks?.[sel]; if (!m) return '';
   const del = `<button class="del" data-act="mdel" aria-label="Видалити позначку">${icon('bin')}</button>`;
+  if (m.t === 'ang') return vAng(s, m, del);
   if (m.t !== 'dim') return `<div id="mk" class="card"><div class="mkh"><label class="tx" style="flex:1;margin:0">Напис<input id="mtxt" value="${esc(m.v)}" autocomplete="off"></label>${del}</div></div>`;
   const c = pw(s), ok = alive(s, m), it = ok && m.to.id !== 'wall' ? K.find(c.w, m.to) : null, v = isV(s, vm(s)[sel] || m), rs = ok ? K.roles(c.w, m.to.id, v) : [], cur = ok && K.role(c.w, m.to);
   const LB = { x: it?.xr === 'R' ? 'Від правого кута' : 'Від лівого кута', y: it?.yr === 'C' ? 'Від стелі' : 'Від підлоги', w: 'Ширина', h: 'Висота', d: G.TYPES[it?.type]?.dn || 'Виступ зі стіни' };
-  return `<div id="mk" class="card"><div class="mkh">${fld('m.' + sel, ok ? esc(K.words(c.w, m.to)) : 'Розмір на фото', { need: 1, est: ok && K.est(c.w, m.to) })}${del}</div>
+  return `<div id="mk" class="card"><div class="mkh">${fld('m.' + sel, ok ? esc(K.words(c.w, m.to, c.r)) : 'Розмір на фото', { need: 1, est: ok && K.est(c.w, m.to) })}${del}</div>
     ${c ? `<h2 style="margin-top:12px">Що це?</h2><div class="chips"><button data-act="mtie" data-id="wall" style="--c:#ffd400" aria-pressed="${ok && !it}">${v ? 'Висота стелі' : 'Довжина стіни'}</button>${[...c.w.items].reverse().filter(x => K.roles(c.w, x.id, v).length).map(x => `<button data-act="mtie" data-id="${x.id}" style="--c:${G.color(x)}" aria-pressed="${it === x}">${esc(G.itemName(x))}</button>`).join('')}${ok ? '<button data-act="mtie" data-id="" style="--c:#fff">Просто підпис</button>' : ''}</div>
     ${rs.length > 1 ? `<div class="seg wrap">${rs.map(([k, n]) => `<button data-act="mrole" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>` : ''}
     ${it ? `<div class="flds">${K.fields(it).filter(k => k !== m.to.k).map(k => fld(`o.${it.id}.${k}`, LB[k], { need: 'xy'.includes(k), est: it.ap?.includes(k), l: G.itemName(it) + ': ' + LB[k].toLowerCase() })).join('')}</div><div class="row"><button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}/i/${it.id}">Докладно: ${esc(G.itemName(it))}</button><button class="b red" data-act="mitem">Прибрати предмет</button></div>`
@@ -347,8 +368,8 @@ function vMark(s) {
 function vPhoto() {
   const s = shot(), c = pw(s), it = tool === 'item';
   return { title: c ? `Стіна ${G.wname(c.i)}${P.rooms.length > 1 ? ', ' + c.r.name : ''}` : 'Фото', back: '#p/' + P.id, html: `
-    <div class="seg"><button data-act="tool" data-v="dim" aria-pressed="${tool === 'dim'}">Розмір</button><button data-act="tool" data-v="item" aria-pressed="${it}"${c ? '' : ' disabled'}>Предмет</button><button data-act="tool" data-v="txt" aria-pressed="${tool === 'txt'}">Напис</button></div>
-    ${!c ? whichWall(s) : ''}${it ? phItems(s) : tool === 'txt' ? `<label class="tx">Текст напису, потім торкнись місця на фото<input id="tm" value="${esc(textMark)}" autocomplete="off"></label>` : sel === null ? '<p class="mut">Проведи від точки до точки, введи число. Торкнись стрілки, щоб змінити.</p>' : ''}
+    <div class="seg"><button data-act="tool" data-v="dim" aria-pressed="${tool === 'dim'}">Розмір</button><button data-act="tool" data-v="item" aria-pressed="${it}"${c ? '' : ' disabled'}>Предмет</button><button data-act="tool" data-v="ang" aria-pressed="${tool === 'ang'}">Кут</button><button data-act="tool" data-v="txt" aria-pressed="${tool === 'txt'}">Напис</button></div>
+    ${!c ? whichWall(s) : ''}${it ? phItems(s) : tool === 'ang' ? `<p class="mut">${['Торкнись <b>однієї сторони</b> кута.', 'Тепер <b>самого кута</b>.', 'Тепер <b>другої сторони</b>.'][angp.length]} Дотик ${angp.length + 1} з 3.</p>` : tool === 'txt' ? `<label class="tx">Текст напису, потім торкнись місця на фото<input id="tm" value="${esc(textMark)}" autocomplete="off"></label>` : sel === null ? '<p class="mut">Проведи від точки до точки, введи число. Торкнись стрілки, щоб змінити.</p>' : ''}
     ${it && c?.map && !calib ? `<div class="chips slim">${G.PHOTO_TYPES.map(k => `<button data-act="phtype" data-k="${k}" aria-pressed="${k === ptype}" style="--c:${G.TYPES[k].c}">${G.TYPES[k].n}</button>`).join('')}</div>` : ''}
     <div class="edit" id="ed" style="max-width:min(100%,calc(62vh*${s.w / s.h}))"><img src="${url(s)}" alt="Фото заміру" draggable="false"><svg viewBox="0 0 ${s.w} ${s.h}">${layer(s)}</svg></div>
     ${tool === 'dim' && sel !== null ? vMark(s) : ''}
@@ -356,7 +377,9 @@ function vPhoto() {
     ${c ? `<div class="row">${c.map && it && !calib ? '<button class="b" data-act="phcal">Поправити кути</button>' : ''}<button class="b" data-go="#p/${P.id}/r/${c.r.id}/w/${c.w.id}">Розгортка стіни ${G.wname(c.i)}</button><button class="b" data-act="snap">Фото іншої стіни</button></div><button class="big" data-act="bazis">Файл для БАЗИСу</button>` : ''}
     <div class="row"><button class="b" data-act="sharephoto">Надіслати фото</button><button class="b red" data-act="delphoto">Видалити фото</button></div>` };
 }
-const layer = (s, more) => tool === 'item' && (calib || !pw(s)?.map) ? over(s, true) : over(s) + mk(s, more);
+const layer = (s, more) => tool === 'item' && (calib || !pw(s)?.map) ? over(s, true) : over(s) + mk(s, tool === 'ang' && angp.length && !more ? [angM(angp)] : more);
+const angM = p => ({ t: 'ang', x: p[0]?.[0], y: p[0]?.[1], xv: p[1]?.[0], yv: p[1]?.[1], x2: p[2]?.[0], y2: p[2]?.[1], v: '' });
+const ends = m => m.t === 'ang' ? [['x', 'y'], ['xv', 'yv'], ['x2', 'y2']] : m.t === 'dim' ? [['x', 'y'], ['x2', 'y2']] : [['x', 'y']];
 // лупа: палець затуляє саме ту точку, куди цілиш
 function lens(e, p) {
   let l = $('#lens'); if (!e) return l?.remove();
@@ -409,31 +432,40 @@ function bindEditor() {
   // «Розмір» і «Напис»: провести — нова стрілка, торкнутись наявної — вибрати, за кінці вибраної — перетягнути
   const box = () => ed.getBoundingClientRect(), dist = (p, q) => { const b = box(); return Math.hypot((p[0] - q[0]) * b.width, (p[1] - q[1]) * b.height); };
   const near = p => { let best = [26, -1]; vm(s).forEach((m, i) => { if (!m) return; let d;
-    if (m.t !== 'dim') d = dist(p, [m.x, m.y]) - 14; else { const b = box(), dx = (m.x2 - m.x) * b.width, dy = (m.y2 - m.y) * b.height, t = Math.max(0, Math.min(1, ((p[0] - m.x) * b.width * dx + (p[1] - m.y) * b.height * dy) / (dx * dx + dy * dy || 1))); d = Math.min(dist(p, [m.x + (m.x2 - m.x) * t, m.y + (m.y2 - m.y) * t]), dist(p, [(m.x + m.x2) / 2, (m.y + m.y2) / 2]) - 14); }
+    const seg = (a, z) => { const b = box(), dx = (z[0] - a[0]) * b.width, dy = (z[1] - a[1]) * b.height, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * b.width * dx + (p[1] - a[1]) * b.height * dy) / (dx * dx + dy * dy || 1))); return dist(p, [a[0] + (z[0] - a[0]) * t, a[1] + (z[1] - a[1]) * t]); };
+    if (m.t === 'ang') d = Math.min(seg([m.x, m.y], [m.xv, m.yv]), seg([m.xv, m.yv], [m.x2, m.y2])); else if (m.t !== 'dim') d = dist(p, [m.x, m.y]) - 14; else { const b = box(), dx = (m.x2 - m.x) * b.width, dy = (m.y2 - m.y) * b.height, t = Math.max(0, Math.min(1, ((p[0] - m.x) * b.width * dx + (p[1] - m.y) * b.height * dy) / (dx * dx + dy * dy || 1))); d = Math.min(dist(p, [m.x + (m.x2 - m.x) * t, m.y + (m.y2 - m.y) * t]), dist(p, [(m.x + m.x2) / 2, (m.y + m.y2) / 2]) - 14); }
     if (d < best[0]) best = [d, i]; }); return best[1]; };
   let grab = null, from = null;
   ed.onpointerdown = e => {
     if (pad || !e.isPrimary) return; from = a = pos(e); ed.setPointerCapture(e.pointerId); grab = null;
     const m = tool === 'dim' && sel !== null && grip ? vm(s)[sel] : null;
-    if (m) { const d = m.t === 'dim' ? [dist(a, [m.x, m.y]), dist(a, [m.x2, m.y2])] : [dist(a, [m.x, m.y])], k = d.indexOf(Math.min(...d)); if (d[k] < 30) grab = { k, m: { ...m } }; }
-    if (tool === 'dim') lens(e, a);
+    if (m) { const d = ends(m).map(([X, Y]) => dist(a, [m[X], m[Y]])), k = d.indexOf(Math.min(...d)); if (d[k] < 30) grab = { k, m: { ...m } }; }
+    if (tool !== 'txt') lens(e, a);
   };
-  const moved = p => { const m = { ...grab.m }, d = [p[0] - from[0], p[1] - from[1]], c = v => Math.max(0, Math.min(1, v)); if (grab.k) { m.x2 = c(m.x2 + d[0]); m.y2 = c(m.y2 + d[1]); } else { m.x = c(m.x + d[0]); m.y = c(m.y + d[1]); } return m; };
+  const moved = p => { const m = { ...grab.m }, d = [p[0] - from[0], p[1] - from[1]], c = v => Math.max(0, Math.min(1, v)); const [X, Y] = ends(m)[grab.k]; m[X] = c(m[X] + d[0]); m[Y] = c(m[Y] + d[1]); return m; };
   ed.onpointermove = e => {
-    if (!a || tool !== 'dim') return; const p = pos(e); lens(e, p);
+    if (!a || tool === 'txt') return; const p = pos(e); lens(e, p);
+    if (tool === 'ang') { svg.innerHTML = layer(s, [angM([...angp, p])]); return; }
     if (grab) { const v = vm(s), m = moved(p); v[sel] = m; svg.innerHTML = over(s) + marks({ ...s, marks: v.filter(Boolean) }); }
     else svg.innerHTML = layer(s, [{ t: 'dim', x: a[0], y: a[1], x2: p[0], y2: p[1], v: '' }]);
   };
   ed.onpointercancel = () => { a = null; lens(); render(); };
   ed.onpointerup = e => {
     lens(); if (!a) return; const p = pos(e), p0 = a, still = dist(p, p0) < 10; a = null;
+    if (tool === 'ang') {
+      if (angp.some(q => dist(q, p) < 14)) { toast('Занадто близько до попередньої точки'); return render(); }
+      angp.push(p); if (angp.length < 3) return render();
+      const m = angM(angp), c = pw(s), g = c?.map && K.guessCorner(c.r, c.w, c.map, angp[1], s.w / s.h); angp = []; tool = 'dim'; again = false; grip = false;
+      mutate(() => { (s.marks ||= []).push(m); if (g && !K.measured(c.r, c.w, g)) tie(s, m, g); });
+      DB.savePhoto(s); return pick(s.marks.indexOf(m));
+    }
     if (still && (tool === 'dim' || !textMark.trim())) {
       const i = near(p); if (i < 0) { sel = null; if (tool === 'txt') toast('Спершу напиши текст'); return render(); }
-      tool = 'dim'; grip = true; if (s.marks[i].t !== 'dim') { sel = i; return render(); }
+      tool = 'dim'; grip = true; if (s.marks[i].t === 'txt') { sel = i; return render(); }
       if (sel === i) return pick(i); sel = i; render(); $('#mk')?.scrollIntoView({ block: 'nearest' }); return;
     }
     if (tool === 'txt') { mutate(() => (s.marks ||= []).push({ t: 'txt', x: p[0], y: p[1], v: textMark.trim() })); DB.savePhoto(s); return render(); }
-    if (grab) { const m = moved(p); mutate(() => { const o = s.marks[sel]; ['x', 'y', 'x2', 'y2'].forEach(k => { if (m[k] !== undefined) o[k] = m[k]; }); delete o.auto; }); DB.savePhoto(s); return render(); }
+    if (grab) { const m = moved(p); mutate(() => { const o = s.marks[sel]; ['x', 'y', 'xv', 'yv', 'x2', 'y2'].forEach(k => { if (m[k] !== undefined) o[k] = m[k]; }); delete o.auto; }); DB.savePhoto(s); return render(); }
     if (dist(p, p0) < 14) return render();
     const m = { t: 'dim', x: p0[0], y: p0[1], x2: p[0], y2: p[1], v: '' }, c = pw(s), g = c?.map && K.guess(c.r, c.w, c.map, p0, p, s.w / s.h);
     mutate(() => { (s.marks ||= []).push(m); if (g && !K.measured(c.r, c.w, g)) tie(s, m, g, g.side); });
@@ -540,19 +572,20 @@ const A = {
   apok() { mutate(() => { const it = item(); delete it.ap; it.segs?.forEach(s => { delete s.a; }); }); render(); },
   set({ p, v }) { const [o, k] = ref(p); mutate(() => { if (k === 'gang') o.m = ''; o[k] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; }); render(); },
   undo() {
-    if (!undo.length) return; const z = JSON.parse(undo.pop()); P = z.P; sel = null; calib = false;
+    if (!undo.length) return; const z = JSON.parse(undo.pop()); P = z.P; sel = null; angp = []; calib = false;
     z.S.forEach(q => { const s = shots.find(x => x.id === q.id); if (!s || JSON.stringify(bare(s)) === JSON.stringify(q)) return; for (const k in s) if (k !== 'blob') delete s[k]; DB.savePhoto(Object.assign(s, q)); });
     save(); route();
   },
   photo() { quick = null; $('#fphoto').click(); }, snap() { quick = P ? 'add' : 'new'; $('#fphoto').click(); }, restore() { $('#fback').click(); },
-  tool({ v }) { tool = v; calib = false; sel = null; const s = shot(), c = pw(s); if (v === 'item' && c && !s.cal && c.refs.length === 1) return A.phref({ id: 'wall' }); render(); },
+  tool({ v }) { tool = v; calib = false; sel = null; angp = []; const s = shot(), c = pw(s); if (v === 'item' && c && !s.cal && c.refs.length === 1) return A.phref({ id: 'wall' }); render(); },
   phwall({ r, w }) { const s = shot(); mutate(() => { s.rid = r; s.wid = w; delete s.cal; }); DB.savePhoto(s); render(); },
   phnext({ r }) { const s = shot(); mutate(() => { const q = P.rooms.find(x => x.id === r), w = G.newWall(2000); q.walls.push(w); q.preset = 'own'; q.diag = {}; s.rid = q.id; s.wid = w.id; delete s.cal; }); DB.savePhoto(s); render(); },
   phroom() { const s = shot(); mutate(() => { const q = G.newRoom('one', 'Кімната ' + (P.rooms.length + 1)); P.rooms.push(q); s.rid = q.id; s.wid = q.walls[0].id; delete s.cal; }); DB.savePhoto(s); render(); },
   mtie({ id }) {
     const s = shot(), m = s.marks[sel], c = pw(s), v = isV(s, vm(s)[sel] || m);
     mutate(() => {
-      if (!id) { m.v = mval(s, m) ?? ''; delete m.to; return; }
+      if (!id) { drop(s, m); return; }
+      if (alive(s, m) && m.to.id !== id) drop(s, m);
       // перша роль, яку ще не заміряно; бік — той, до якого стрілка ближче
       const rs = K.roles(c.w, id, v).map(x => x[0]), mx = (m.x + m.x2) / 2, my = (m.y + m.y2) / 2, k = rs.find(k => !K.measured(c.r, c.w, { id, k: id === 'wall' ? k : k[0] })) || rs[0], it = c.w.items.find(x => x.id === id);
       const side = id === 'wall' || !'xy'.includes(k[0]) ? '' : k[0] === 'x' ? (it.x === null || it.ap?.includes('x') ? (mx > .5 ? 'R' : 'L') : it.xr) : it.y === null || it.ap?.includes('y') ? (my < .35 ? 'C' : 'F') : it.yr;
@@ -564,9 +597,7 @@ const A = {
     mutate(() => {
       if (side && m.to.k === k[0]) { if (it.ap?.includes(k[0])) K.flip(c.r, c.w, it, k[0], side); else it[k[0] === 'x' ? 'xr' : 'yr'] = side; return; }
       // число належить стрілці: зі старого поля забираємо, у нове кладемо
-      const v = mval(s, m), was = m.to, e = K.est(c.w, was); m.v = v ?? ''; delete m.to;
-      if (e) m.v = ''; else if (id === 'wall') { if (was.k !== 'H') c.w[was.k] = null; else if (was.rh) c.r.h = null; else c.w.hl = c.w.hr = null; }
-      else { const d = G.newItem(it.type)[was.k]; it[was.k] = d; if (d !== null && 'wh'.includes(was.k)) it.ap = (it.ap || '') + was.k; }
+      drop(s, m);
       if (side) it[k[0] === 'x' ? 'xr' : 'yr'] = side;
       tie(s, m, to);
     }); DB.savePhoto(s); sel = s.marks.indexOf(m); render();
@@ -575,7 +606,9 @@ const A = {
     const s = shot(), c = pw(s), it = G.newItem(k), ap = ['w', 'h'].filter(z => K.fields(it).includes(z) && it[z] !== null).join('');
     mutate(() => { if (ap) it.ap = ap; c.w.items.push(it); }); const n = undo.length; A.mtie({ id: it.id }); undo.length = n;
   },
-  mdel() { const s = shot(); mutate(() => s.marks.splice(sel, 1)); DB.savePhoto(s); sel = null; render(); },
+  mang({ k }) { const s = shot(), m = s.marks[sel]; mutate(() => { if (alive(s, m) && m.to.k !== k) drop(s, m); tie(s, m, { id: 'wall', k }); }); DB.savePhoto(s); sel = s.marks.indexOf(m); render(); },
+  mbig({ v }) { const x = mval(shot(), shot().marks[sel]); if ((x > 180) !== !!v) setv('m.' + sel, Math.round((360 - x) * 100) / 100); render(); },
+  mdel() { const s = shot(); mutate(() => { const m = s.marks[sel]; if (!m.auto && alive(s, m)) drop(s, m); s.marks.splice(sel, 1); }); DB.savePhoto(s); sel = null; render(); },
   mitem() { const s = shot(), c = pw(s), id = s.marks[sel].to.id; mutate(() => { del(c.w.items, K.find(c.w, { id })); shots.forEach(z => { const n = z.marks?.length; z.marks = (z.marks || []).filter(m => m.to?.id !== id); if (n !== z.marks.length) DB.savePhoto(z); }); }); sel = null; render(); toast('Прибрано. Стрілка вгорі поверне'); },
 
   phref({ id }) { const s = shot(); if (id) { s.cal = { ref: id, q: [[.2, .8], [.8, .8], [.8, .2], [.2, .2]] }; calib = true; } else { delete s.cal; calib = false; } DB.savePhoto(s); render(); },
@@ -604,7 +637,7 @@ const A = {
 };
 function onLaser(mm) {
   if (!pad) return toast(fmt(mm) + ' мм. Відкрий поле, куди записати');
-  if (pad.p === 'w.a') return toast('Це поле для кута, а не довжини');
+  if (isDeg(pad.p)) return toast('Це поле для кута, а не довжини');
   if (/[+−]$/.test(pad.s)) { pad.s += fmt(mm); return show(); }
   pad.s = fmt(mm); next(); navigator.vibrate?.(40);
 }
@@ -652,7 +685,7 @@ $('#fphoto').onchange = async e => {
 $('#fback').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 
-addEventListener('hashchange', async () => { if (parse().w !== R.w) tape = {}; trace = null; drawing = false; sel = null; await route(); const f = A.after; delete A.after; f?.(); });
+addEventListener('hashchange', async () => { if (parse().w !== R.w) tape = {}; trace = null; drawing = false; sel = null; angp = []; await route(); const f = A.after; delete A.after; f?.(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; if (!P) render(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 route();

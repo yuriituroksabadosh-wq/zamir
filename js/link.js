@@ -1,10 +1,19 @@
 // Стрілка на фото = поле заміру. to = { id: 'wall' | id предмета, k: поле }. Число живе в моделі, стрілка його лише показує.
-import { TYPES, wlen, hAt, resolve, itemName } from './geo.js';
+import { TYPES, wlen, hAt, resolve, itemName, wname, cornerAngle } from './geo.js';
 const num = v => v !== null && v !== undefined && !Number.isNaN(v);
 const has = (it, k) => (TYPES[it.type] || TYPES.other).f.includes(k);
 const toC = it => ['point', 'path'].includes((TYPES[it.type] || TYPES.other).kind);
 const WALL = { len: 'Довжина стіни', mid: 'Довжина посередині', top: 'Довжина вгорі', H: 'Висота стелі', hl: 'Висота ліворуч', hr: 'Висота праворуч' };
 
+// кут між стінами зберігає та стіна, від якої він праворуч: aR — свій, aL — попередньої
+export const corner = (room, w, k) => { const n = room.walls.length, i = room.walls.indexOf(w); return k === 'aR' ? w : i > 0 || room.closed ? room.walls[(i - 1 + n) % n] : null; };
+export const cornerName = (room, w, k) => { const n = room.walls.length, i = room.walls.indexOf(w), j = k === 'aR' ? i + 1 : i - 1; return (k === 'aR' ? 'Кут праворуч' : 'Кут ліворуч') + (room.closed || (j >= 0 && j < n) ? ', стіни ' + (k === 'aR' ? wname(i) + '–' + wname((j + n) % n) : wname((j + n) % n) + '–' + wname(i)) : ''); };
+export const isAng = to => to?.k === 'aR' || to?.k === 'aL';
+export const corners = (room, w) => ['aL', 'aR'].filter(k => corner(room, w, k));
+export function guessCorner(room, w, map, p, asp) {
+  const y = map.toWall(p)[1], d = e => { const q = map.toPhoto([e, y]); return Math.hypot((q[0] - p[0]) * asp, q[1] - p[1]); }, l = d(0), r = d(wlen(w)), k = l < r ? 'aL' : 'aR';
+  return Math.min(l, r) < .035 * Math.max(asp, 1) && corner(room, w, k) ? { id: 'wall', k } : null;
+}
 export const find = (w, to) => !to ? null : to.id === 'wall' ? w : w.items.find(i => i.id === to.id) || null;
 // ролі для напряму стрілки: [ключ, підпис]; у ключі x і y друга літера — від чого міряно
 export function roles(w, id, vert) {
@@ -14,14 +23,16 @@ export function roles(w, id, vert) {
   return [...all, ['d', (TYPES[it.type]?.dn || 'виступ зі стіни').toLowerCase()]].filter(([k]) => has(it, k[0]));
 }
 export const role = (w, to) => { const it = find(w, to); return !it || to.id === 'wall' ? to?.k : to.k === 'x' ? 'x' + it.xr : to.k === 'y' ? 'y' + it.yr : to.k; };
-export function words(w, to) {
+export function words(w, to, room) {
   const it = find(w, to); if (!it) return '';
+  if (isAng(to)) return cornerName(room, w, to.k);
   if (to.id === 'wall') return WALL[to.k];
   const c = toC(it) ? ' до центру' : ' до краю';
   return itemName(it) + ': ' + ({ w: 'ширина', h: 'висота', d: (TYPES[it.type]?.dn || 'виступ зі стіни').toLowerCase(), x: (it.xr === 'R' ? 'від правого кута' : 'від лівого кута') + c, y: (it.yr === 'C' ? 'від стелі' : 'від підлоги') + c })[to.k];
 }
 export function val(room, w, to) {
   const it = find(w, to); if (!it) return null;
+  if (isAng(to)) { const c = corner(room, w, to.k); return c?.am ? c.a : null; }
   if (to.id === 'wall') return to.k === 'H' ? w.hl ?? w.hr ?? room.h : w[to.k];
   return it[to.k] ?? null;
 }
@@ -43,6 +54,7 @@ export function keep(room, fn) {
 }
 export function set(room, w, to, v) {
   const o = find(w, to); if (!o) return;
+  if (isAng(to)) { const c = corner(room, w, to.k); if (!c) return; c.am = v !== null; c.a = v ?? (Math.round(cornerAngle(room, room.walls.indexOf(c)) / 90) * 90 || 90); return; }
   if (to.id !== 'wall') { o[to.k] = v; if (o.ap) { o.ap = o.ap.replace(to.k, ''); if (!o.ap) delete o.ap; } return; }
   keep(room, () => {
     if (to.k !== 'H') { w[to.k] = v; if (to.k === 'len' && v) w.dl = v; return; }
