@@ -117,30 +117,38 @@ export function elev(room, i, { sel = '', link = true } = {}) {
   return `<svg class="draw elev" viewBox="${[-m, -fs * .7, L + 2 * m, yb + fs * 1.2].map(n1).join(' ')}" role="img" aria-label="Стіна ${wname(i)}, вигляд із кімнати">${o}${d}${labels}${hits}</svg>`;
 }
 
-// позначки на фото: координати 0…1
-export function marks(ph) {
-  const W = ph.w, H = ph.h, f = Math.max(W, H) / 34;
+// позначки на фото: координати 0…1; thin — тонше, для лупи
+export function marks(ph, thin = 1) {
+  const W = ph.w, H = ph.h, F = Math.max(W, H) / 34, f = F * thin, D = '#15120f';
+  const line = (q, c, on) => `<path d="${q}" stroke="${c === D ? '#fff' : D}" stroke-width="${f * (on ? .42 : .32)}" fill="none"/><path d="${q}" stroke="${c}" stroke-width="${f * (on ? .24 : .17)}" fill="none"/>`;
+  const head = (x, y, a, c, k) => { const q = [[0, 0], [-1.15 * k, .42 * k], [-1.15 * k, -.42 * k]].map(([u, v]) => (x + (u * Math.cos(a) - v * Math.sin(a)) * f) + ',' + (y + (u * Math.sin(a) + v * Math.cos(a)) * f)).join(' '); return `<polygon points="${q}" fill="${c}" stroke="${c === D ? '#fff' : D}" stroke-width="${f * .07}" stroke-linejoin="round"/>`; };
+  const ring = p => `<circle cx="${p[0]}" cy="${p[1]}" r="${f * .8}" fill="#ffffff30" stroke="#fff" stroke-width="${f * .16}"/><circle cx="${p[0]}" cy="${p[1]}" r="${f * .8}" fill="none" stroke="${D}" stroke-width="${f * .05}"/>`;
   return (ph.marks || []).map((m, i) => {
-    const x = m.x * W, y = m.y * H;
-    if (m.t === 'txt') return label(x, y, m.v, f, i, m.c, m.on);
+    const x = m.x * W, y = m.y * H, c = m.col || '#ffd400', x2 = m.x2 * W, y2 = m.y2 * H;
+    if (m.t === 'txt') {
+      const L = String(m.v).split(/\s+/).reduce((a, w) => { const l = a[a.length - 1]; if (l && (l + ' ' + w).length > 18) a.push(w); else a[a.length - 1] = l ? l + ' ' + w : w; return a; }, ['']), w = (Math.max(...L.map(l => l.length)) * .56 + 1) * f, h = (L.length * 1.15 + .5) * f;
+      return `<g data-mark="${i}">${Number.isFinite(x2) ? line(`M${x} ${y}L${x2} ${y2}`, c, m.on) + head(x2, y2, Math.atan2(y2 - y, x2 - x), c, 1) + (m.hold ? ring([x2, y2]) : '') : ''}<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${f * .35}" fill="#fff" stroke="${m.on ? D : c}" stroke-width="${f * .14}"/><text font-size="${f}" font-weight="600" text-anchor="middle" fill="${D}" font-family="Arial,sans-serif">${L.map((l, j) => `<tspan x="${x}" y="${y + (j - (L.length - 1) / 2) * 1.15 * f}" dy=".35em">${esc(l)}</tspan>`).join('')}</text></g>`;
+    }
     if (m.t === 'ang') {
-      const P = [[m.x, m.y], [m.xv, m.yv], [m.x2, m.y2]].filter(p => p[0] !== undefined).map(p => [p[0] * W, p[1] * H]), dot = p => `<circle cx="${p[0]}" cy="${p[1]}" r="${f * (m.hold ? .75 : .25)}" fill="${m.hold ? '#ffd40055' : '#ffd400'}" stroke="#15120f" stroke-width="${f * .1}"/>`;
+      const P = [[m.x, m.y], [m.xv, m.yv], [m.x2, m.y2]].filter(p => p[0] !== undefined).map(p => [p[0] * W, p[1] * H]);
       let q = 'M' + P.map(p => p.join(' ')).join('L'), at = null;
       if (P[2]) {
-        const [a, v, b] = P, u = [a, b].map(p => { const l = Math.hypot(p[0] - v[0], p[1] - v[1]) || 1; return [(p[0] - v[0]) / l, (p[1] - v[1]) / l, l]; }), r = Math.min(f * 2.2, u[0][2] * .6, u[1][2] * .6), s = u[0][0] * u[1][1] - u[0][1] * u[1][0] > 0 ? 1 : 0, big = m.big ? 1 : 0;
+        const [a, v, b] = P, u = [a, b].map(p => { const l = Math.hypot(p[0] - v[0], p[1] - v[1]) || 1; return [(p[0] - v[0]) / l, (p[1] - v[1]) / l, l]; }), r = Math.min(F * 2.2, u[0][2] * .6, u[1][2] * .6), s = u[0][0] * u[1][1] - u[0][1] * u[1][0] > 0 ? 1 : 0, big = m.big ? 1 : 0;
         q += `M${v[0] + u[0][0] * r} ${v[1] + u[0][1] * r}A${r} ${r} 0 ${big} ${big ? 1 - s : s} ${v[0] + u[1][0] * r} ${v[1] + u[1][1] * r}`;
         let mx = u[0][0] + u[1][0], my = u[0][1] + u[1][1], l = Math.hypot(mx, my); if (l < .1) { mx = -u[0][1]; my = u[0][0]; l = 1; } if (big) l = -l;
-        at = [v[0] + mx / l * f * 3.4, v[1] + my / l * f * 3.4].map((z, j) => Math.max(f * 2, Math.min([W, H][j] - f * 2, z)));
+        at = [v[0] + mx / l * F * 3.4, v[1] + my / l * F * 3.4].map((z, j) => Math.max(F * 2, Math.min([W, H][j] - F * 2, z)));
       }
-      return `<path d="${q}" stroke="#15120f" stroke-width="${f * .3}" fill="none"/><path d="${q}" stroke="${m.c || '#ffd400'}" stroke-width="${f * (m.on ? .22 : .15)}" fill="none"/>` + (m.hold || P.length < 3 ? P.map(dot).join('') : '') + (m.v && at ? label(at[0], at[1], m.v, f, i, m.c, m.on) : '');
+      return line(q, c, m.on) + (m.hold || P.length < 3 ? P.map(ring).join('') : '') + (m.v && at ? label(at[0], at[1], m.v, f, i, m.c, m.on) : '');
     }
-    const x2 = m.x2 * W, y2 = m.y2 * H, a = Math.atan2(y2 - y, x2 - x), q = f * .5;
-    const tick = (px, py) => `M${px + Math.sin(a) * q} ${py - Math.cos(a) * q}L${px - Math.sin(a) * q} ${py + Math.cos(a) * q}`;
-    const p = `M${x} ${y}L${x2} ${y2}${tick(x, y)}${tick(x2, y2)}`;
-    return `<path d="${p}" stroke="#15120f" stroke-width="${f * .3}" fill="none"/><path d="${p}" stroke="${m.c || '#ffd400'}" stroke-width="${f * (m.on ? .22 : .15)}" fill="none"/>` + (m.hold ? [[x, y], [x2, y2]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${f * .75}" fill="#ffd40055" stroke="#15120f" stroke-width="${f * .12}"/>`).join('') : '') + (m.v ? label((x + x2) / 2, (y + y2) / 2, m.v, f, i, m.c, m.on) : '');
+    const l = Math.hypot(x2 - x, y2 - y), a = Math.atan2(y2 - y, x2 - x), k = Math.min(1, l / f / 3), u = [Math.cos(a) * f * k, Math.sin(a) * f * k];
+    let g = a * 180 / Math.PI; if (g > 90) g -= 180; if (g < -90) g += 180; if (g > 75) g -= 180;
+    // число вздовж стрілки; на короткій — поруч
+    const w = (String(m.v).length * .6 + .8) * f, o = w > l - 2 * f ? f * 1.35 : 0, s = g * Math.PI / 180;
+    const cx = Math.max(f, Math.min(W - f, (x + x2) / 2 + Math.sin(s) * o)), cy = Math.max(f, Math.min(H - f, (y + y2) / 2 - Math.cos(s) * o));
+    return line(`M${x + u[0]} ${y + u[1]}L${x2 - u[0]} ${y2 - u[1]}`, c, m.on) + head(x, y, a + Math.PI, c, k) + head(x2, y2, a, c, k) + (m.hold ? ring([x, y]) + ring([x2, y2]) : '') + (m.v ? label(cx, cy, m.v, f, i, m.c, m.on, g) : '');
   }).join('');
 }
-const label = (x, y, v, f, i, c, on) => {
+function label(x, y, v, f, i, c, on, g = 0) {
   const w = (String(v).length * .6 + .8) * f;
-  return `<g data-mark="${i}"><rect x="${x - w / 2}" y="${y - f * .75}" width="${w}" height="${f * 1.5}" rx="${f * .25}" fill="${c || '#ffd400'}" stroke="#15120f" stroke-width="${f * (on ? .2 : .06)}"/><text x="${x}" y="${y}" dy=".35em" font-size="${f}" font-weight="700" text-anchor="middle" fill="#15120f" font-family="Arial,sans-serif">${esc(v)}</text></g>`;
-};
+  return `<g data-mark="${i}" transform="rotate(${g} ${x} ${y})"><rect x="${x - w / 2}" y="${y - f * .72}" width="${w}" height="${f * 1.44}" rx="${f * .3}" fill="${c || '#ffd400'}" stroke="#15120f" stroke-width="${f * (on ? .18 : .06)}"/><text x="${x}" y="${y}" dy=".35em" font-size="${f}" font-weight="700" text-anchor="middle" fill="#15120f" font-family="Arial,sans-serif">${esc(v)}</text></g>`;
+}

@@ -80,4 +80,10 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   // інша висота на другій стіні не чіпає першу
   const W2 = G.newWall(2000); R.walls.push(W2); K.set(R, W2, { id: 'wall', k: 'H' }, 2600); assert.deepEqual([R.h, W2.hl, W2.hr], [2705, 2600, 2600]);
 }
+// прилипання до кута на фото: косий прямокутник із шумом
+{
+  const { gray, corner } = await import('../js/snap.js'), w = 200, h = 160, data = new Uint8ClampedArray(w * h * 4); let rnd = 7; const R = () => (rnd = rnd * 16807 % 2147483647) / 2147483647 - .5;
+  const C = [60.3, 50.7], a = .15; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (const i of [.25, .75]) for (const j of [.25, .75]) { const X = x - .5 + i - C[0], Y = y - .5 + j - C[1]; s += X * Math.cos(a) + Y * Math.sin(a) > 0 && -X * Math.sin(a) + Y * Math.cos(a) > 0 ? 1 : 0; } const v = 170 + s / 4 * 45 + R() * 12; data.set([v, v, v, 255], (y * w + x) * 4); }
+  const g = gray({ width: w, height: h, data }), q = corner(g, 70, 42, 20); assert.ok(q && Math.hypot(q[0] - C[0], q[1] - C[1]) < 1.2, String(q)); assert.equal(corner(g, 20, 120, 15), null, 'на рівному місці не липне'); assert.equal(corner(g, 58, 100, 12), null, 'на прямому краю не липне'); corner(g, 0, 0, 20); corner(g, 199, 159, 20);
+}
 console.log('geo: ok');
