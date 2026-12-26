@@ -245,7 +245,8 @@ export const convex = q => { const s = q.map((p, i) => { const a = q[(i + 1) % 4
 // опори для фото: уся стіна або заміряний проріз; кути за порядком: низ ліворуч, низ праворуч, верх праворуч, верх ліворуч
 export function photoRefs(room, w) {
   const out = [], H = num(room.h) || num(w.hl) || num(w.hr);
-  if (num(w.len) && H) out.push({ id: 'wall', n: `Уся стіна ${Math.round(w.len)}×${Math.round(hAt(room, w, 0))}`, c: [[0, 0], [w.len, 0], [w.len, hAt(room, w, w.len)], [0, hAt(room, w, 0)]] });
+  const L = wlen(w); // без замірів кути стіни теж годяться: розміри поки умовні
+  out.push({ id: 'wall', n: num(w.len) && H ? `Уся стіна ${Math.round(L)}×${Math.round(hAt(room, w, 0))}` : 'Уся стіна', c: [[0, 0], [L, 0], [L, hAt(room, w, L)], [0, hAt(room, w, 0)]] });
   w.items.forEach(it => {
     const t = TYPES[it.type] || TYPES.other, r = resolve(room, w, it);
     if ((t.kind !== 'cut' && it.type !== 'panel') || it.ap || r.draft.length || !num(it.w) || !num(it.h) || (!num(w.len) && it.xr === 'R')) return;

@@ -122,14 +122,14 @@ export function marks(ph) {
   const W = ph.w, H = ph.h, f = Math.max(W, H) / 34;
   return (ph.marks || []).map((m, i) => {
     const x = m.x * W, y = m.y * H;
-    if (m.t === 'txt') return label(x, y, m.v, f, i);
+    if (m.t === 'txt') return label(x, y, m.v, f, i, m.c, m.on);
     const x2 = m.x2 * W, y2 = m.y2 * H, a = Math.atan2(y2 - y, x2 - x), q = f * .5;
     const tick = (px, py) => `M${px + Math.sin(a) * q} ${py - Math.cos(a) * q}L${px - Math.sin(a) * q} ${py + Math.cos(a) * q}`;
     const p = `M${x} ${y}L${x2} ${y2}${tick(x, y)}${tick(x2, y2)}`;
-    return `<path d="${p}" stroke="#15120f" stroke-width="${f * .3}" fill="none"/><path d="${p}" stroke="#ffd400" stroke-width="${f * .15}" fill="none"/>` + (m.v ? label((x + x2) / 2, (y + y2) / 2, m.v, f, i) : '');
+    return `<path d="${p}" stroke="#15120f" stroke-width="${f * .3}" fill="none"/><path d="${p}" stroke="${m.c || '#ffd400'}" stroke-width="${f * (m.on ? .22 : .15)}" fill="none"/>` + (m.hold ? [[x, y], [x2, y2]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${f * .75}" fill="#ffd40055" stroke="#15120f" stroke-width="${f * .12}"/>`).join('') : '') + (m.v ? label((x + x2) / 2, (y + y2) / 2, m.v, f, i, m.c, m.on) : '');
   }).join('');
 }
-const label = (x, y, v, f, i) => {
+const label = (x, y, v, f, i, c, on) => {
   const w = (String(v).length * .6 + .8) * f;
-  return `<g data-mark="${i}"><rect x="${x - w / 2}" y="${y - f * .75}" width="${w}" height="${f * 1.5}" rx="${f * .25}" fill="#ffd400" stroke="#15120f" stroke-width="${f * .06}"/><text x="${x}" y="${y}" dy=".35em" font-size="${f}" font-weight="700" text-anchor="middle" fill="#15120f" font-family="Arial,sans-serif">${esc(v)}</text></g>`;
+  return `<g data-mark="${i}"><rect x="${x - w / 2}" y="${y - f * .75}" width="${w}" height="${f * 1.5}" rx="${f * .25}" fill="${c || '#ffd400'}" stroke="#15120f" stroke-width="${f * (on ? .2 : .06)}"/><text x="${x}" y="${y}" dy=".35em" font-size="${f}" font-weight="700" text-anchor="middle" fill="#15120f" font-family="Arial,sans-serif">${esc(v)}</text></g>`;
 };

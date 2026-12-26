@@ -40,7 +40,7 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   const dr = G.itemFromPhoto(R, W, 'door', [100, 30], [1000, 2050]); assert.deepEqual([dr.x, dr.y, dr.w, dr.h], [100, 0, 900, 2050]);
   const co = G.itemFromPhoto(R, W, 'column', [3000, 100], [3300, 2000]); assert.deepEqual([co.x, co.w, co.h], [3000, 300, null]);
   assert.equal(G.photoMap(R, W, { ref: 'wall', q: [[.2, .8], [.8, .2], [.8, .8], [.2, .2]] }), null);
-  assert.equal(G.photoRefs(G.newRoom('one', 'n'), G.newWall(2000)).length, 0);
+  assert.equal(G.photoRefs(G.newRoom('one', 'n'), G.newWall(2000))[0].id, 'wall');
   assert.equal(G.photoRefs(R, { ...W, items: [wi] }).length, 1, 'предмет з фото не може бути опорою');
   const ex = G.exportBazis({ id: 'q', name: 'q', rooms: [R] }).rooms[0].walls[0].items[0]; assert.deepEqual([ex.gang, ex.photo, ex.m], [1, true, '']);
 }
@@ -55,5 +55,24 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   const t = G.newItem('run'); [[402, 303], [410, 900], [398, 1201], [1600, 1190], [1590, 1195], [300, 1200]].forEach(a => G.traceTo(R, W, t, ...a));
   assert.deepEqual([t.x, t.y, t.segs], [400, 300, [{ d: 'U', l: 900, a: 1 }, { d: 'R', l: 1200, a: 1 }]]);
   W.items = [t]; const e = G.exportBazis({ id: 'q', name: 'q', rooms: [R] }).rooms[0].walls[0].items[0]; assert.deepEqual(e.pts, [[400, 300], [400, 1200], [1600, 1200]]); assert.equal(e.kind, 'path'); assert.equal(e.dia, 25); assert.ok(e.photo);
+}
+// стрілка на фото = поле заміру
+{
+  const K = await import('../js/link.js'), R = G.newRoom('one', 'ф'), W = R.walls[0];
+  const cam = (L, H) => ([x, y]) => { const X = x / L * 3620 - 1700, Y = y / H * 2705 - 1400, Z = 4200 + X * .29; return [.5 + X * .95 / Z * .85, .5 - Y / Z * 1.1]; };
+  const real = cam(3620, 2705), cal = { ref: 'wall', q: [[0, 0], [3620, 0], [3620, 2705], [0, 2705]].map(real) }, M = () => G.photoMap(R, W, cal), g = (a, b) => K.guess(R, W, M(), real(a), real(b), 4 / 3);
+  // предмети стають до того, як відомі довжина й висота
+  const win = G.itemFromPhoto(R, W, 'window', M().toWall(real([900, 900])), M().toWall(real([2300, 2300]))), so = G.itemFromPhoto(R, W, 'socket', M().toWall(real([3000, 300]))); win.aw = so.aw = 1; W.items.push(win, so); K.flip(R, W, so, 'x', 'R');
+  assert.deepEqual(g([10, 800], [3600, 800]), { id: 'wall', k: 'len' }); assert.equal(g([100, 2700], [100, 10]).k, 'H');
+  K.set(R, W, { id: 'wall', k: 'len' }, 3620); K.set(R, W, { id: 'wall', k: 'H' }, 2705); assert.equal(R.h, 2705);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 12, a + ' ≠ ' + b); near(win.x, 900); near(win.w, 1400); near(win.y, 900); near(win.h, 1400); near(so.x, 620); near(so.y, 300);
+  assert.deepEqual(g([0, 1500], [905, 1500]), { id: win.id, k: 'x', side: 'L' }); assert.deepEqual(g([3620, 1500], [2300, 1500]), { id: win.id, k: 'x', side: 'R' }); assert.equal(g([900, 1600], [2300, 1600]).k, 'w'); assert.equal(g([1500, 0], [1500, 900]).k, 'y'); assert.equal(g([1500, 2300], [1500, 2705]).side, 'C');
+  assert.deepEqual(g([3000, 300], [3620, 300]), { id: so.id, k: 'x', side: 'R' }); assert.equal(g([1200, 1200], [1900, 1200]), null);
+  for (const k of ['x', 'y', 'w', 'h']) { const p = K.place(R, W, M(), { id: win.id, k }); assert.equal(K.guess(R, W, M(), [p.x, p.y], [p.x2, p.y2], 4 / 3).k, k); }
+  K.set(R, W, { id: win.id, k: 'w' }, 1410); assert.ok(!win.ap.includes('w')); K.keep(R, () => { W.len = 4000; }); assert.equal(win.w, 1410); near(win.x, 994);
+  so.x = 600; delete so.ap; K.flip(R, W, so, 'x', 'L'); assert.equal(so.x, 3400); win.x = 900; K.flip(R, W, win, 'x', 'R'); assert.equal(win.x, 4000 - 900 - 1410);
+  assert.equal(K.words(W, { id: so.id, k: 'x' }), 'Розетка: від лівого кута до центру'); assert.equal(K.val(R, W, { id: 'нема', k: 'x' }), null);
+  // інша висота на другій стіні не чіпає першу
+  const W2 = G.newWall(2000); R.walls.push(W2); K.set(R, W2, { id: 'wall', k: 'H' }, 2600); assert.deepEqual([R.h, W2.hl, W2.hr], [2705, 2600, 2600]);
 }
 console.log('geo: ok');
