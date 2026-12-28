@@ -1,5 +1,5 @@
 import { layout, resolve, TYPES, wname, wlen, hAt, itemName, color, cornerAngle, roomH } from './geo.js';
-import { topGeo, topGroups, touch, cutName as cutLabel } from './top.js';
+import { topGeo, topGroups, touch, cutF, cutName as cutLabel } from './top.js';
 const num = v => v !== null && v !== undefined;
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n1 = v => Math.round(v * 10) / 10;
@@ -168,7 +168,9 @@ export function topDraw(room, group, { edit = true } = {}) {
   const seg = (a, b, cls) => { const p = S(a), q = S(b); return `<path d="M${n1(p[0])} ${n1(p[1])}L${n1(q[0])} ${n1(q[1])}" class="${cls}"/>`; };
   const arrow = (a, b) => { d += seg(a, b, 'dim') + [a, b].map(S).map(p => `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${n1(fs * .1)}" class="dimd"/>`).join(''); };
   const h0 = G[0].h, val = v => v === null || v === undefined ? '?' : n1(v), q = v => v === null || v === undefined ? ' q' : '';
-  P.forEach(p => { o += `<polygon points="${pts(p.pts.map(S))}" class="ctop"/>`; });
+  // контур із радіусами: третє число точки — радіус у цьому куті
+  const ring = l => 'M' + l.map((p, i) => { const q = S(p); if (!(p[2] > 0)) return n1(q[0]) + ' ' + n1(q[1]); const [a, b] = [l[(i + l.length - 1) % l.length], l[(i + 1) % l.length]].map(S).map(z => { const u = [z[0] - q[0], z[1] - q[1]], m = Math.hypot(...u) || 1; return [q[0] + u[0] / m * p[2], q[1] + u[1] / m * p[2]]; }), k = (q[0] - a[0]) * (b[1] - q[1]) - (q[1] - a[1]) * (b[0] - q[0]) > 0 ? 1 : 0; return `${n1(a[0])} ${n1(a[1])}A${p[2]} ${p[2]} 0 0 ${k} ${n1(b[0])} ${n1(b[1])}`; }).join('L') + 'Z';
+  P.forEach(p => { if (p.pts.length) o += `<path d="${ring(p.pts)}" class="ctop"/>`; });
   G.forEach((g, k) => {
     const h = g.h - h0, a = g.xs, b = g.xe, nm = `Стіна ${g.n}: `, w0 = Math.min(0, a), w1 = Math.max(g.L, b);
     // стіна смужкою, лише поруч зі стільницею
@@ -177,7 +179,7 @@ export function topDraw(room, group, { edit = true } = {}) {
     // бокова стіна, у яку впирається торець
     [-1, 1].forEach(z => { if (G[k + z] || !touch(room, g, z)) return; const j = (g.i + z + room.walls.length) % room.walls.length, H = layout(room).segs[j], l = Math.min(H.L, 900), f = z > 0 ? 0 : H.L - l, e = -fs * .3, A = (x, y) => S([H.p[0] + H.c * x - H.s * y, H.p[1] + H.s * x + H.c * y]); o = `<polygon points="${pts([A(f, 0), A(f + l, 0), A(f + l, e), A(f, e)])}" class="wall"/>` + o; });
     let row = fs * 1.5;
-    (g.it.cuts || []).map((u, j) => [u, j]).sort((x, y) => (x[0].x ?? 0) - (y[0].x ?? 0)).forEach(([u, j]) => {
+    (g.it.cuts || []).map((u, j) => [u, j]).filter(([u]) => cutF(u).includes('x')).sort((x, y) => (x[0].x ?? 0) - (y[0].x ?? 0)).forEach(([u, j]) => {
       const R = u.xr === 'R', from = R ? b : a, x = u.x === null ? (a + b) / 2 : R ? b - u.x : a + u.x;
       if (u.x !== null && Math.abs(x - from) < 1) return;
       arrow(g.at(from, -row), g.at(x, -row)); d += seg(g.at(x, -row), g.at(x, 0), 'ext');
@@ -192,12 +194,16 @@ export function topDraw(room, group, { edit = true } = {}) {
     if (k < G.length - 1) { const an = cornerAngle(room, g.i), z = g.at(b, 0); text([z[0] + (G[k + 1].at(0, -fs * 1.2)[0] - G[k + 1].at(0, 0)[0]) + (g.at(0, -fs * 1.2)[0] - g.at(0, 0)[0]), z[1] + (G[k + 1].at(0, -fs * 1.2)[1] - G[k + 1].at(0, 0)[1]) + (g.at(0, -fs * 1.2)[1] - g.at(0, 0)[1])], n1(an) + '°', 0, 'ang', [`y.${g.i}.a`, `Кут ${g.n}–${G[k + 1].n}`]); }
     text(g.at((a + b) / 2, Math.min(fs * .9, g.d * .2)), 'Стіна ' + g.n, h, 'cn');
   });
+  const lab = []; // підписи вирізів: сусідні не налазять один на одного
   cuts.forEach(e => {
     const { g, j, c: u } = e, k = g.k, st = `class="chole${e.draft || e.out ? ' dr' : ''}"`, h = g.h - h0;
     if (e.dia) { const p = S(e.p); o += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${n1(Math.max(e.dia / 2, fs * .2))}" ${st}/>`; return; }
     if (!e.edge) o += `<polygon points="${pts(e.q.map(S))}" ${st}/>`;
-    const cx = (e.x0 + e.x1) / 2, cy = e.edge ? e.y1 + fs * .7 : (e.y0 + e.y1) / 2;
-    text(g.at(cx, cy - (e.edge ? 0 : fs * .5)), `${val(u.w)}×${val(u.h)}`, h, 'dt' + (u.w && u.h ? '' : ' q'), [`q.${k}.${j}.w`, `${cutLabel(u)}: розмір уздовж стіни`]);
+    const tw = fs * 2.6, E = e.s?.slice(-1), front = e.s?.[0] === 'F', cx = !e.edge ? (e.x0 + e.x1) / 2 : e.s === 'L' ? e.x1 + tw : e.s === 'R' ? e.x0 - tw : e.s.length > 1 ? (E === 'L' ? Math.max((e.x0 + e.x1) / 2, e.x0 + tw) : Math.min((e.x0 + e.x1) / 2, e.x1 - tw)) : (e.x0 + e.x1) / 2; let cy = !e.edge || e.s === 'L' || e.s === 'R' ? (e.y0 + e.y1) / 2 : front ? e.y0 - fs * .7 : e.y1 + fs * .7;
+    if (e.edge) for (let n = 0; n < 6 && lab.some(l => l[0] === g && Math.abs(l[1] - cx) < fs * 4.6 && Math.abs(l[2] - cy) < fs * 1.05); n++) cy += (front ? -1 : 1) * fs * 1.1;
+    lab.push([g, cx, cy]);
+    if (e.edge && u.y !== null && (e.s === 'L' || e.s === 'R')) { const Fy = u.yr === 'F' ? [e.y1, g.D(e.x0)] : [0, e.y0], x = (e.x0 + e.x1) / 2; if (Fy[1] - Fy[0] > 1) { arrow(g.at(x, Fy[0]), g.at(x, Fy[1])); text(g.at(x + (e.s === 'L' ? 1 : -1) * fs * 1.1, (Fy[0] + Fy[1]) / 2), val(u.y), h, 'dt', [`q.${k}.${j}.y`, `${cutLabel(u)}: ${u.yr === 'F' ? 'від переднього краю' : 'від стіни'}`]); } }
+    text(g.at(cx, cy - (e.edge ? 0 : fs * .5)), `${val(u.w)}×${val(u.h)}`, h, 'dt' + (u.w && u.h ? '' : ' q'), [`q.${k}.${j}.w`, `${cutLabel(u)}: ${e.edge ? 'ширина вирізу' : 'розмір уздовж стіни'}`]);
     if (!e.edge) { text(g.at(cx, cy + fs * .5), cutLabel(u), h, 'il'); const F = u.yr === 'B' ? [0, e.y0] : [e.y1, g.D(cx)], x = e.x1 - fs * .6; arrow(g.at(x, F[0]), g.at(x, F[1])); text(g.at(x + fs * .9, (F[0] + F[1]) / 2), val(u.y), h, 'dt' + q(u.y), [`q.${k}.${j}.y`, `${cutLabel(u)}: ${u.yr === 'B' ? 'від стіни' : 'від переднього краю'}`]); }
   });
   const X = all.map(p => p[0]), Y = all.map(p => p[1]), m = fs * .5, bx = [Math.min(...X) - m, Math.min(...Y) - m, Math.max(...X) + m, Math.max(...Y) + m];

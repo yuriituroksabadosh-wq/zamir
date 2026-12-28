@@ -7,7 +7,7 @@ import * as DB from './store.js';
 import * as Laser from './laser.js';
 import { CHECK, HELP } from './texts.js';
 
-const VER = '1.9.1'; // разом із V у sw.js
+const VER = '1.10.0'; // разом із V у sw.js
 
 const $ = s => document.querySelector(s), main = $('#main'), padEl = $('#pad');
 const fmt = v => v === null || v === undefined || Number.isNaN(+v) ? '—' : String(Math.round(v * 100) / 100).replace('.', ',');
@@ -302,12 +302,13 @@ function vTop() {
       ${many || r.only ? '' : seg(`l.${k}.xr`, [['L', 'Від лівого кута'], ['R', 'Від правого кута']])}`;
   };
   const cut = (q, k, c, j) => {
-    const t = T.CUTS[c.type], p = `q.${k}.${j}.`, R1 = c.xr === 'R', edge = d => T.touch(r, q, d) ? 'кута' : 'краю', to = t.edge ? 'до вирізу' : 'до центру', F = (z, l, x = {}) => fld(p + z, l, { l: t.n + ': ' + l.toLowerCase(), need: 1, ...x });
+    const t = T.CUTS[c.type], f = T.cutF(c), s = T.sideOf(c), p = `q.${k}.${j}.`, R1 = c.xr === 'R', edge = d => T.touch(r, q, d) ? 'кута' : 'краю', to = t.edge ? 'до вирізу' : 'до центру', F = (z, l, x = {}) => fld(p + z, l, { l: t.n + ': ' + l.toLowerCase(), need: 1, ...x }), G2 = c.type === 'corner';
     return `<div class="card cutc"><h2>${t.n}<button class="del" data-act="cutdel" data-k="${k}" data-n="${j}" aria-label="Прибрати: ${t.n}">${icon('bin')}</button></h2>
       ${many ? `<div class="seg">${g.map((z, m) => `<button data-act="cutleg" data-k="${k}" data-n="${j}" data-v="${m}" aria-pressed="${m === k}">Стіна ${G.wname(z.i)}</button>`).join('')}</div>` : ''}
-      <div class="flds">${F('x', `Від ${R1 ? 'правого' : 'лівого'} ${edge(R1 ? 1 : -1)} ${to}`)}${t.f.includes('y') ? F('y', (c.yr === 'B' ? 'Від стіни ' : 'Від переднього краю ') + (t.f.includes('o') ? 'до центру' : 'до вирізу')) : ''}
-      ${t.f.includes('w') ? F('w', 'Уздовж стіни') + F('h', t.edge ? 'Глибина від стіни' : 'Углиб') : ''}${t.f.includes('r') ? F('r', 'Радіус кутів', { need: 0 }) : ''}${t.f.includes('o') ? F('dia', 'Діаметр') : ''}</div>
-      ${seg(p + 'xr', [['L', 'Зліва'], ['R', 'Справа']])}${t.f.includes('y') ? seg(p + 'yr', [['F', 'Від переднього краю'], ['B', 'Від стіни']]) : ''}</div>`;
+      ${t.edge ? seg(p + 'side', T.sidesFor(c, !k, k === g.length - 1).map(z => [z, T.SIDES[z]]), s).replace('class="seg"', 'class="seg sq"') : ''}
+      <div class="flds">${f.includes('x') ? F('x', `Від ${R1 ? 'правого' : 'лівого'} ${edge(R1 ? 1 : -1)} ${to}`) : ''}${f.includes('y') ? F('y', (c.yr === 'B' ? 'Від стіни ' : 'Від переднього краю ') + (f.includes('o') ? 'до центру' : 'до вирізу')) : ''}
+      ${f.includes('w') ? F('w', t.edge && !G2 ? 'Ширина вирізу' : 'Уздовж стіни') + F('h', t.edge && !G2 ? 'Глибина вирізу' : 'Углиб') : ''}${f.includes('r') ? F('r', t.edge ? 'Радіус усередині' : 'Радіус кутів', { need: 0 }) : ''}${f.includes('o') ? F('dia', 'Діаметр') : ''}</div>
+      ${f.includes('x') ? seg(p + 'xr', [['L', 'Зліва'], ['R', 'Справа']]) : ''}${f.includes('y') ? seg(p + 'yr', [['F', 'Від переднього краю'], ['B', 'Від стіни']]) : ''}</div>`;
   };
   return { title: 'Стільниця ' + g.map(q => G.wname(q.i)).join('–'), back: path('p', 'r'), html: `
     ${topDraw(r, g)}<p class="mut">Вигляд зверху, стіна ${G.wname(g[0].i)} вгорі. Торкнись числа, щоб виправити.</p>
@@ -327,7 +328,7 @@ function vTop() {
 }
 const topPrint = r => T.topGroups(r).map(g => { const q = T.topGeo(r, g), x = q.G[0]; return `<section><h2>${esc(r.name)}${r.only ? '' : ', стільниця'} ${q.G.map(z => z.n).join('–')}</h2>${topDraw(r, g, { edit: false })}
   <p>${q.P.map(p => `Деталь ${p.n}: ${fmt(p.len)}×${fmt(p.wid)}×${fmt(p.g.r.h)}`).join('; ')}. Верх від підлоги ${x.it.y === null ? '?' : fmt(x.top)}.${g.length > 1 ? (r.join === 'one' ? ' Суцільна.' : ' Зі стиком у куті.') : ''}</p>
-  ${q.cuts.length ? `<div class="scroll"><table><tr><th>Виріз</th><th>Стіна</th><th>По довжині</th><th>По ширині</th><th>Розмір</th></tr>${q.cuts.map(({ c, g: z, n, edge }) => `<tr><td>${n}</td><td>${z.n}</td><td>${c.xr === 'R' ? 'справа' : 'зліва'} ${fmt(c.x)}${edge ? '' : ' до центру'}</td><td>${edge ? 'від стіни' : (c.yr === 'B' ? 'від стіни ' : 'від переду ') + fmt(c.y)}</td><td>${T.CUTS[c.type].f.includes('o') ? '⌀' + fmt(c.dia) : fmt(c.w) + '×' + fmt(c.h) + (c.r ? ', R' + fmt(c.r) : '')}</td></tr>`).join('')}</table></div>` : ''}${q.G.map(z => z.it.note).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</section>`; }).join('');
+  ${q.cuts.length ? `<div class="scroll"><table><tr><th>Виріз</th><th>Стіна</th><th>По довжині</th><th>По ширині</th><th>Розмір</th></tr>${q.cuts.map(({ c, g: z, n, edge }) => edge ? `<tr><td>${n}</td><td>${z.n}</td><td>${T.SIDES[T.sideOf(c)]}${T.cutF(c).includes('x') ? `, ${c.xr === 'R' ? 'справа' : 'зліва'} ${fmt(c.x)}` : ''}</td><td>${T.cutF(c).includes('y') ? (c.yr === 'B' ? 'від стіни ' : 'від переду ') + fmt(c.y) : ''}</td><td>${fmt(c.w)}×${fmt(c.h)}${c.r ? ', R' + fmt(c.r) : ''}</td></tr>` : `<tr><td>${n}</td><td>${z.n}</td><td>${c.xr === 'R' ? 'справа' : 'зліва'} ${fmt(c.x)} до центру</td><td>${(c.yr === 'B' ? 'від стіни ' : 'від переду ') + fmt(c.y)}</td><td>${T.CUTS[c.type].f.includes('o') ? '⌀' + fmt(c.dia) : fmt(c.w) + '×' + fmt(c.h) + (c.r ? ', R' + fmt(c.r) : '')}</td></tr>`).join('')}</table></div>` : ''}${q.G.map(z => z.it.note).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</section>`; }).join('');
 
 // фото, прив'язане до стіни
 const pw = s => { const r = P.rooms.find(x => x.id === s.rid), w = r?.walls.find(x => x.id === s.wid); return w ? { r, w, i: r.walls.indexOf(w), refs: G.photoRefs(r, w), map: G.photoMap(r, w, s.cal) } : null; };
@@ -680,7 +681,7 @@ const A = {
   topdel() { const g = grp(), r = room(); mutate(() => g.forEach(q => del(q.w.items, q.it))); go(path('p', 'r')); toast('Видалено. Стрілка вгорі поверне'); },
   legdel({ id }) { const g = grp(), q = g.find(z => z.it.id === id), o = g.find(z => z !== q); mutate(() => del(q.w.items, q.it)); if (id === R.i) go(`${path('p', 'r')}/w/${o.w.id}/i/${o.it.id}`); else render(); },
   legadd({ d }) { const r = room(), g = grp(), q = +d > 0 ? g[g.length - 1] : g[0], n = r.walls.length, { y, yr, h } = q.it; mutate(() => r.walls[(q.i + +d + n) % n].items.push({ ...G.newItem('top'), y, yr, h, d: +d > 0 ? q.it.dr ?? q.it.d : q.it.d, xr: +d > 0 ? 'L' : 'R' })); render(); },
-  cutadd({ k }) { const g = grp(), m = g.reduce((a, q, i) => q.r.w > g[a].r.w ? i : a, 0), l = g[m].it.cuts ||= []; mutate(() => l.push(T.newCut(k))); render(); const p = `q.${m}.${l.length - 1}.x`, e = main.querySelector(`[data-f="${p}"]`); openPad(p, e.dataset.l); },
+  cutadd({ k }) { const g = grp(), m = g.reduce((a, q, i) => q.r.w > g[a].r.w ? i : a, 0), l = g[m].it.cuts ||= []; mutate(() => l.push(T.newCut(k))); render(); const e = main.querySelector(`[data-f^="q.${m}.${l.length - 1}."]`); openPad(e.dataset.f, e.dataset.l); },
   cutdel({ k, n }) { mutate(() => grp()[k].it.cuts.splice(+n, 1)); render(); toast('Прибрано. Стрілка вгорі поверне'); },
   cutleg({ k, n, v }) { if (k === v) return; mutate(() => { const g = grp(), [c] = g[k].it.cuts.splice(+n, 1); (g[v].it.cuts ||= []).push(c); }); render(); },
   tapeon({ n }) { tape = tape.n === +n ? {} : { n: +n }; render(); if (tape.n !== undefined) openPad('k.c', 'Між мітками'); },

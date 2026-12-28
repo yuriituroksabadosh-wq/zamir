@@ -8,9 +8,17 @@ export const SHAPES = { one: ['Пряма', 'one', [0]], nish: ['У ніші м�
 // x — до центру, для вирізу від стіни до краю; y — від переднього краю або від стіни
 export const CUTS = {
   sink: { n: 'Мийка', f: 'xywhr' }, hob: { n: 'Варильна', f: 'xywhr' }, tap: { n: 'Змішувач', dia: 35, yr: 'B', f: 'xyo' },
-  hole: { n: 'Круглий отвір', dia: 60, yr: 'B', f: 'xyo' }, rect: { n: 'Інший виріз', f: 'xywhr' }, wall: { n: 'Виріз від стіни', f: 'xwh', edge: 1 },
+  hole: { n: 'Круглий отвір', dia: 60, yr: 'B', f: 'xyo' }, rect: { n: 'Інший отвір', f: 'xywhr' },
+  // вирізи з краю: П — з будь-якого боку (side), Г — на куті (side = бік + торець)
+  wall: { n: 'П-виріз', f: 'xywhr', edge: 1, side: 'B', yr: 'B' }, corner: { n: 'Г-виріз', f: 'whr', edge: 1, side: 'BL' },
 };
-export const newCut = type => { const t = CUTS[type]; return { type, x: null, xr: 'L', y: null, yr: t.yr || 'F', w: null, h: null, r: null, dia: t.dia ?? null }; };
+export const newCut = type => { const t = CUTS[type]; return { type, x: null, xr: 'L', y: null, yr: t.yr || 'F', w: null, h: null, r: null, dia: t.dia ?? null, ...(t.side ? { side: t.side } : {}) }; };
+export const SIDES = { B: 'Від стіни', F: 'Спереду', L: 'Лівий торець', R: 'Правий торець', BL: 'Лівий біля стіни', BR: 'Правий біля стіни', FL: 'Лівий спереду', FR: 'Правий спереду' };
+export const sideOf = c => c.side || CUTS[c.type]?.side || '';
+// які поля потрібні саме цьому вирізу
+export const cutF = c => c.type !== 'wall' ? (CUTS[c.type] || CUTS.rect).f : 'LR'.includes(sideOf(c)) ? 'ywhr' : 'xwhr';
+// торець є лише там, де немає сусідньої частини; кут біля стіни є завжди
+export const sidesFor = (c, first, last) => (c.type === 'corner' ? ['BL', 'BR', 'FL', 'FR'] : ['B', 'F', 'L', 'R']).filter(s => s === 'BL' || s === 'BR' || !(s.endsWith('L') && !first) && !(s.endsWith('R') && !last));
 export const cutName = c => (CUTS[c.type] || CUTS.rect).n;
 
 // нове приміщення лише заради стільниці: стелю й порожні стіни не питаємо
@@ -52,7 +60,7 @@ const cut2 = (a, b, c, d) => { const u = [b[0] - a[0], b[1] - a[1]], v = [d[0] -
 export const inside = (q, p) => { let c = false; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }); return c; };
 const dist = (q, p) => Math.min(...q.map((a, i) => { const b = q[(i + 1) % q.length], u = [b[0] - a[0], b[1] - a[1]], l = u[0] ** 2 + u[1] ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]) / l)); return Math.hypot(p[0] - a[0] - u[0] * t, p[1] - a[1] - u[1] * t); }));
 // відкусити від контуру P чотирикутник Q, що заходить із краю; null — не перетинає край рівно двічі
-export function bite(P, Q) {
+export function bite(P, Q, r = 0) {
   const hit = [];
   P.forEach((a, i) => { const e = []; Q.forEach((c, j) => { const k = cut2(a, P[(i + 1) % P.length], c, Q[(j + 1) % 4]); if (k) e.push({ i, j, ...k }); }); hit.push(...e.sort((x, y) => x.t - y.t)); });
   if (hit.length !== 2) return null;
@@ -61,8 +69,8 @@ export function bite(P, Q) {
   const [out, into] = inside(Q, first) ? [b, a] : [a, b], keep = [];
   for (let k = (out.i + 1) % P.length, n = 0; n < P.length; k = (k + 1) % P.length, n++) { if (!inside(Q, P[k])) keep.push(P[k]); if (k === into.i) break; }
   const way = d => { const v = []; for (let k = d > 0 ? (into.j + 1) % 4 : into.j, n = 0; n < 4; n++, k = (k + d + 4) % 4) { v.push(Q[k]); if (d > 0 ? k === out.j : k === (out.j + 1) % 4) break; } return into.j === out.j ? [] : v; };
-  const w = [way(1), way(-1)].find(v => v.length && v.every(p => inside(P, p))) || [];
-  return [out.p, ...keep, into.p, ...w].filter((p, i, l) => { const q = l[(i + 1) % l.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > .05; });
+  const w = [way(1), way(-1)].find(v => v.length && v.every(p => inside(P, p))) || [], rw = r > 0 ? w.map(p => [p[0], p[1], r]) : w;
+  return [out.p, ...keep, into.p, ...rw].filter((p, i, l) => { const q = l[(i + 1) % l.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > .05; });
 }
 
 export function topGeo(room, group) {
@@ -109,10 +117,29 @@ export function topGeo(room, group) {
       else add('w', `${nm} проходить крізь «${itemName(it)}», виріз не зроблено`, g.i);
     });
     (g.it.cuts || []).forEach((c, j) => {
-      const t = CUTS[c.type] || CUTS.rect, need = [...t.f].filter(k => k !== 'r').some(k => !num(c[k === 'o' ? 'dia' : k])), base = { g, j, c, n: cutName(c), draft: need };
+      const t = CUTS[c.type] || CUTS.rect, need = [...cutF(c)].filter(k => k !== 'r').some(k => !num(c[k === 'o' ? 'dia' : k])), base = { g, j, c, n: cutName(c), draft: need };
       if (need) add('e', `${nm}, ${base.n.toLowerCase()}: не всі розміри`, g.i);
       const x = num(c.x) ? (c.xr === 'R' ? g.xe - c.x : g.xs + c.x) : (g.xs + g.xe) / 2;
-      if (t.edge) { const w = c.w || 100, a = c.xr === 'R' ? x - w : x, e = c.h || 100; cuts.push({ ...base, edge: 1, x, x0: a, x1: a + w, y0: 0, y1: e }); if (!need) wallCut(base.n, a, a + w, e, 1); return; }
+      if (t.edge) {
+        const w = c.w || 100, e = c.h || 100, s = sideOf(c), first = !g.k, fin = g.k === last, O = 60, X = (d, y) => { const l = side(g, d), m = l && meet(line(g.at(0, y), g.h), l), a0 = g.at(0, 0); return m ? (m[0] - a0[0]) * Math.cos(g.h) + (m[1] - a0[1]) * Math.sin(g.h) : d > 0 ? g.xe : g.xs; };
+        if (!sidesFor(c, first, fin).includes(s)) { add('e', `${nm}, ${base.n.toLowerCase()}: тут стик, вибери інший бік`, g.i); cuts.push({ ...base, edge: 1, out: 1, x0: g.xs, x1: g.xs + w, y0: 0, y1: e, s }); return; }
+        let v, a, b, y0, y1; // v — чотирикутник у осях стіни, назовні з запасом
+        if (c.type === 'corner') {
+          const d = s[1] === 'R' ? 1 : -1, B = s[0] === 'B', E = d > 0 ? g.xe : g.xs, near = y => (first && d < 0) || (fin && d > 0) ? X(d, y) : E;
+          const D1 = B ? 0 : g.D(E), ya = B ? -O : D1 - e, yb = B ? e : D1 + O; y0 = B ? 0 : ya; y1 = B ? e : D1;
+          const i0 = near(B ? 0 : D1) - d * w; v = [[near(ya) + d * O, ya], [i0, ya], [i0, yb], [near(yb) + d * O, yb]]; a = Math.min(i0, near(y0)); b = Math.max(i0, near(y0));
+        } else if (s === 'L' || s === 'R') {
+          const d = s === 'R' ? 1 : -1, W = d > 0 ? g.dr : g.d, y = num(c.y) ? c.y : (W - w) / 2; y0 = c.yr === 'F' ? W - y - w : y; y1 = y0 + w; if (y0 < 1 || y1 > W - 1) add('e', `${nm}, ${base.n.toLowerCase()}: виходить на кут, бери Г-виріз`, g.i);
+          v = [[X(d, y0) + d * O, y0], [X(d, y0) - d * e, y0], [X(d, y1) - d * e, y1], [X(d, y1) + d * O, y1]]; a = Math.min(X(d, y0), v[1][0]); b = Math.max(X(d, y0), v[1][0]);
+        } else {
+          a = c.xr === 'R' ? x - w : x; b = a + w; const f = [a <= g.xs + 1 ? O : 0, b >= g.xe - 1 ? O : 0], F = s === 'F'; y0 = F ? g.D((a + b) / 2) - e : 0; y1 = y0 + e;
+          v = F ? [[a - f[0], g.D(a) - e], [b + f[1], g.D(b) - e], [b + f[1], g.D(b) + O], [a - f[0], g.D(a) + O]] : [[a - f[0], -O], [b + f[1], -O], [b + f[1], e], [a - f[0], e]];
+        }
+        const r = Math.min(c.r || 0, e, c.type === 'corner' ? w : w / 2);
+        cuts.push({ ...base, edge: 1, s, x: 'LR'.includes(s) || c.type === 'corner' ? null : x, x0: a, x1: b, y0, y1, r });
+        if (!need) notch.push({ g, n: base.n, own: 1, r, q: v.map(p => g.at(...p)) });
+        return;
+      }
       const D = g.D(x);
       if (t.f.includes('o')) { const y = num(c.y) ? (c.yr === 'B' ? c.y : D - c.y) : 60; cuts.push({ ...base, x, y, dia: c.dia || 35, p: g.at(x, y) }); return; }
       const w = c.w || 500, h = c.h || 400, y0 = c.yr === 'B' ? c.y ?? 60 : D - (c.y ?? 60) - h;
@@ -120,7 +147,7 @@ export function topGeo(room, group) {
     });
   });
   notch.forEach(n => {
-    let ok = 0; P.forEach(p => { const q = bite(p.pts, n.q); if (q) { p.pts = q; ok = 1; } });
+    let ok = 0; P.forEach(p => { const q = bite(p.pts, n.q, n.r); if (q) { p.pts = q; ok = 1; } });
     if (!ok) add(n.own ? 'e' : 'w', `Стільниця ${n.g.n}: виріз «${n.n}» не вийшов, перевір розміри`, n.g.i); else if (!n.own) add('w', `Стільниця ${n.g.n}: під «${n.n}» зроблено виріз ${r1(n.b - n.a)}×${r1(n.e)} впритул, без зазору`, n.g.i);
   });
   P.forEach(p => { p.cuts = []; });

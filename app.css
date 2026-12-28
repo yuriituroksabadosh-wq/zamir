@@ -125,3 +125,5 @@ body.fs #toast{top:136px;bottom:auto}.strip{scrollbar-width:none}.strip::-webkit
 .b.wide{flex:1 1 100%;background:var(--gold)}.ver{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:24px}
 #news{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;min-height:50px;padding:10px 20px;border:2px solid var(--ink);border-radius:25px;background:var(--gold);font-weight:700;box-shadow:0 4px 18px #0006}
 body.fs #news{bottom:auto;top:120px}@media print{#news{display:none}}
+.seg.sq{display:grid;grid-template-columns:1fr 1fr;gap:1.5px;background:var(--ink)}.seg.sq button{background:#fff;border:0!important}.seg.sq button[aria-pressed=true]{background:var(--ink)}
+.seg.sq button:last-child:nth-child(odd){grid-column:1/-1}
