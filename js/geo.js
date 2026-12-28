@@ -6,6 +6,7 @@ export const DEF_H = 2700, DEF_T = 100;
 export const LETTERS = 'АБВГДЕЖИКЛМНПРСТУФХЦЧШЩЮЯ';
 export const wname = i => LETTERS[i] || 'Ст' + (i + 1);
 
+import { topCheck, topExport, TOP_H } from './top.js';
 // kind: cut — проріз у стіні, box — виступає зі стіни (x/y до краю), point — вивід (x/y до центру)
 // f — поля, які питаємо; full: порожня ширина/висота = на всю стіну / до стелі
 export const TYPES = {
@@ -14,6 +15,7 @@ export const TYPES = {
   arch:   { n: 'Прохід', kind: 'cut', w: 900, h: 2100, y: 0, f: 'xwh', c: '#8a8072' },
   niche:  { n: 'Ніша', kind: 'cut', w: 600, h: 600, d: 100, f: 'xywhd', dn: 'Глибина ніші', c: '#8a8072' },
   apron:  { n: 'Фартух', kind: 'box', x: 0, h: 600, d: 10, full: 'w', f: 'xywhd', dn: 'Товщина фартуха', c: '#5f9a86' },
+  top:    { n: 'Стільниця', kind: 'box', x: 0, h: 38, d: 600, full: 'w', f: 'xywhd', dn: 'Ширина стільниці', c: '#8f6b3f' },
   socket: { n: 'Розетка', kind: 'point', gang: 1, f: 'xyn', c: '#c4462f' },
   switch: { n: 'Вимикач', kind: 'point', gang: 1, f: 'xyn', c: '#c47a2f' },
   cable:  { n: 'Вивід кабелю', kind: 'point', dia: 25, f: 'xy', c: '#c4462f' },
@@ -91,7 +93,7 @@ export function newRoom(preset, name) {
   return { id: uid(), name, preset, closed: p.closed, h: null, diag: {}, note: '', walls: p.l.map((l, i) => newWall(l, p.a[i])) };
 }
 export function newItem(type) {
-  const t = TYPES[type], more = type === 'run' ? { med: 'heat', segs: [] } : {};
+  const t = TYPES[type], more = type === 'run' ? { med: 'heat', segs: [] } : type === 'top' ? { dr: null, cuts: [] } : {};
   return { ...more, id: uid(), type, name: '', note: '', x: t.x ?? null, xr: 'L', y: t.y ?? null, yr: t.yr || 'F',
     w: t.w ?? null, h: t.h ?? null, d: t.d ?? null, z: t.z ?? 0, dia: t.dia ?? null, gang: t.gang ?? null, vert: false };
 }
@@ -235,10 +237,12 @@ export function resolve(room, w, it) {
   if (!num(W)) W = t.full === 'w' ? Math.max(1, L - (off || 0)) : 300;
   let x = off === null ? (L - W) / 2 : t.kind === 'point' ? (it.xr === 'R' ? L - off - W / 2 : off - W / 2) : (it.xr === 'R' ? L - off - W : off);
   const C = hAt(room, w, x + W / 2);
-  if (!num(it.y) && f.includes('y')) draft.push('y');
+  if (!num(it.y) && f.includes('y') && it.type !== 'top') draft.push('y');
   const yo = num(it.y) ? it.y : null;
-  if (t.kind !== 'point') H = num(it.h) ? it.h : t.full === 'h' ? Math.max(1, Math.min(hAt(room, w, x), hAt(room, w, x + W)) - (yo || 0)) : 300;
+  if (t.kind !== 'point') H = num(it.h) ? it.h : t.full === 'h' ? Math.max(1, Math.min(hAt(room, w, x), hAt(room, w, x + W)) - (yo || 0)) : it.type === 'top' ? 38 : 300;
   let y = yo === null ? C / 2 - H / 2 : t.kind === 'point' ? (it.yr === 'C' ? C - yo - H / 2 : yo - H / 2) : (it.yr === 'C' ? C - yo - H : yo);
+  // висоту стільниці міряють до верху
+  if (it.type === 'top') y = (yo === null ? TOP_H : it.yr === 'C' ? C - yo : yo) - H;
   const d = t.round ? W : num(it.d) ? it.d : t.kind === 'point' ? 10 : 0;
   return { x, y, w: W, h: H, z: it.z || 0, d, ceil: C, draft, kind: t.kind, round: !!t.round || (t.kind === 'point' && !it.gang) };
 }
@@ -278,6 +282,7 @@ export function itemFromPhoto(room, w, type, a, b = a) {
   it.ap = 'x';
   if (t.kind === 'point') { it.x = R(a[0]); it.y = R(a[1]); it.yr = 'F'; it.ap = 'xy'; }
   else if (t.round) it.x = R(a[0] - it.w / 2);
+  else if (type === 'top') { it.x = R(x0); it.w = Math.max(5, R(x1 - x0)); it.y = R(y1); it.ap = 'xwy'; const L = wlen(w); if (x0 < L * .04 && x1 > L * .96) { it.x = 0; it.w = null; it.ap = 'y'; } }
   else {
     it.x = R(x0); it.w = Math.max(5, R(x1 - x0)); it.ap += 'w';
     if (t.full !== 'h') { it.ap += 'h'; if (t.f.includes('y')) { it.y = Math.max(0, R(y0)); it.h = Math.max(5, R(y1) - it.y); it.ap += 'y'; } else it.h = Math.max(5, R(y1)); }
@@ -293,10 +298,10 @@ export const itemName = it => it.name || (it.type === 'run' ? 'Труба: ' + (
 export function check(room) {
   const out = [], add = (k, t, wall) => out.push({ k, t, wall });
   const lay = layout(room);
-  if (!num(room.h) && room.walls.some(w => !num(w.hl) && !num(w.hr))) add('e', 'Висота стелі не заміряна');
+  if (!num(room.h) && !room.only && room.walls.some(w => !num(w.hl) && !num(w.hr))) add('e', 'Висота стелі не заміряна');
   room.walls.forEach((w, i) => {
     const nm = 'Стіна ' + wname(i), L = wlen(w);
-    if (!num(w.len)) add('e', nm + ': довжина не заміряна', i);
+    if (!num(w.len) && (!room.only || w.items.some(t => t.type === 'top' && !num(t.w)))) add('e', nm + ': довжина не заміряна', i);
     const ls = [w.len, w.mid, w.top].filter(v => num(v) && v > 0);
     if (ls.length > 1 && Math.max(...ls) - Math.min(...ls) > 2) add('w', `${nm}: по висоті гуляє на ${r1(Math.max(...ls) - Math.min(...ls))} мм, найвужче ${r1(Math.min(...ls))}`, i);
     const rs = w.items.map(it => ({ it, r: resolve(room, w, it) }));
@@ -317,11 +322,12 @@ export function check(room) {
     for (let a = 0; a < rs.length; a++) for (let b = a + 1; b < rs.length; b++) {
       const p = rs[a].r, q = rs[b].r;
       if (p.draft.length || q.draft.length || (p.kind !== 'cut' && q.kind !== 'cut') || p.pts || q.pts) continue;
-      if ([rs[a].it.type, rs[b].it.type].some(t => t === 'radiator' || t === 'apron' || t === 'beam' || t === 'plinth')) continue;
+      if ([rs[a].it.type, rs[b].it.type].some(t => t === 'radiator' || t === 'top' || t === 'apron' || t === 'beam' || t === 'plinth')) continue;
       if (p.x < q.x + q.w - 1 && q.x < p.x + p.w - 1 && p.y < q.y + q.h - 1 && q.y < p.y + p.h - 1)
         add('w', `${nm}: ${itemName(rs[a].it).toLowerCase()} накладається на ${itemName(rs[b].it).toLowerCase()}`, i);
     }
   });
+  topCheck(room).forEach(m => out.push(m));
   const all = room.walls.every(w => num(w.len));
   if (room.closed && all && lay.gap > 5) add(lay.gap > 50 ? 'e' : 'w', `Контур не сходиться на ${Math.round(lay.gap)} мм`);
   if (all) measuredDiags(room).forEach(k => {
@@ -351,12 +357,12 @@ export function exportBazis(project) {
       const lay = layout(room), F = floorT(room);
       return {
         id: room.id, floor: F, name: room.name, closed: room.closed, note: room.note || '', pts: lay.pts.slice(0, room.closed ? room.walls.length : undefined).map(p => p.map(R)),
-        warn: check(room).map(c => c.t),
+        warn: check(room).map(c => c.t), tops: topExport(room, F),
         walls: room.walls.map((w, i) => {
           const s = lay.segs[i];
           return {
             name: wname(i), p: s.p.map(R), a: R(s.h), len: R(s.L), hl: R(s.hl - F), hr: R(s.hr - F), t: s.t, ext: R(s.ext), note: w.note || '',
-            items: w.items.map(it => {
+            items: w.items.filter(it => it.type !== 'top').map(it => {
               const r = lift(resolve(room, w, it), F, it.type), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
               // вивід на фартусі стоїть на плитці, а не під нею
               if (r.kind === 'point') w.items.filter(a => a.type === 'apron').forEach(a => { const q = lift(resolve(room, w, a), F, a.type); if (!q.draft.length && cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h) r.z = Math.max(r.z, q.z + q.d); });

@@ -118,3 +118,7 @@ body.fs main{position:relative;flex:1;width:100%;max-width:none;margin:0;padding
 #lens b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #15120f}#lens.hot{border-color:#34d158}#lens.hot b{background:#34d158;border-color:#fff}
 .lr .th{flex:0 0 64px;border:1px solid var(--line);border-radius:12px;background:#e2d6bf center/cover}
 body.fs #toast{top:136px;bottom:auto}.strip{scrollbar-width:none}.strip::-webkit-scrollbar{display:none}
+/* стільниця */
+.ctop{fill:#c9a46a;fill-opacity:.5;stroke:#7d5e2c;stroke-width:10}.chole{fill:#fff;stroke:var(--ink);stroke-width:9}.chole.dr{stroke:var(--red);stroke-dasharray:30 22}
+.ctopd .ang{stroke:#fff;font-weight:700}svg [data-fx]{cursor:pointer}.sz{font-size:20px;font-variant-numeric:tabular-nums}.two{grid-template-columns:1fr 1fr}
+.cutc{margin:10px 0}.cutc h2{display:flex;justify-content:space-between;align-items:center}.cutc .del{width:46px;height:46px;border:0;background:none;color:#a3372a}.cutc .del svg{width:24px;height:24px}

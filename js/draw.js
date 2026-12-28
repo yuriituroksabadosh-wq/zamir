@@ -1,4 +1,6 @@
 import { layout, resolve, TYPES, wname, wlen, hAt, itemName, color, cornerAngle, roomH } from './geo.js';
+import { topGeo, topGroups, touch, cutName as cutLabel } from './top.js';
+const num = v => v !== null && v !== undefined;
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n1 = v => Math.round(v * 10) / 10;
 const pts = a => a.map(p => p.map(n1).join(',')).join(' ');
@@ -12,10 +14,12 @@ export function plan(room, { sel = -1, link = true } = {}) {
   if (!room.closed && y1 - y0 < span * .55) y1 = y0 + span * .55;
   let o = '';
   if (room.closed) o += `<polygon points="${pts(P.slice(0, -1))}" class="floor"/>`;
+  topGroups(room).forEach(g => topGeo(room, g).P.forEach(p => { o += `<polygon points="${pts(p.pts)}" class="ctop"/>`; }));
   segs.forEach((s, i) => {
     const w = room.walls[i], t = s.t, L = s.L, pe = i || room.closed ? segs[(i + segs.length - 1) % segs.length].ext : 0;
     let g = `<polygon points="${pts([[0, 0], [L, 0], [L + s.ext, -t], [-pe, -t]])}" class="wall${i === sel ? ' on' : ''}"/>`;
     w.items.forEach(it => {
+      if (it.type === 'top') return;
       const r = resolve(room, w, it), c = color(it), dr = r.draft.length ? ' stroke-dasharray="40 30"' : '';
       if (r.kind === 'cut') {
         g += it.type === 'niche' ? `<rect x="${n1(r.x)}" y="${-Math.min(r.d || t, t)}" width="${n1(r.w)}" height="${Math.min(r.d || t, t)}" class="hole"/>`
@@ -93,7 +97,7 @@ export function elev(room, i, { sel = '', link = true } = {}) {
       const ry = H + fs * (1.15 + k * 1.05);
       d += `<path d="M${n1(tx)} ${Y(pt ? cy : r.y)}V${n1(ry)}" class="ext"/>` + arrow(from, ry, tx, ry) + text([(from + tx) / 2, ry - fs * .42], n1(it.x), fs * .72, 'dt');
     }
-    const ty = pt ? cy : it.yr === 'C' ? r.y + r.h : r.y, fy = it.yr === 'C' ? r.ceil : 0;
+    const ty = pt ? cy : it.yr === 'C' || it.type === 'top' ? r.y + r.h : r.y, fy = it.yr === 'C' ? r.ceil : 0;
     if (Math.abs(ty - fy) > 1) {
       const vx = pt ? cx : r.x + Math.min(r.w * .15, fs), s = String(n1(it.y)), bh = s.length * fs * .42;
       d += arrow(vx, H - fy, vx, H - ty);
@@ -151,4 +155,51 @@ export function marks(ph, thin = 1) {
 function label(x, y, v, f, i, c, on, g = 0) {
   const w = (String(v).length * .6 + .8) * f;
   return `<g data-mark="${i}" transform="rotate(${g} ${x} ${y})"><rect x="${x - w / 2}" y="${y - f * .72}" width="${w}" height="${f * 1.44}" rx="${f * .3}" fill="${c || '#ffd400'}" stroke="#15120f" stroke-width="${f * (on ? .18 : .06)}"/><text x="${x}" y="${y}" dy=".35em" font-size="${f}" font-weight="700" text-anchor="middle" fill="#15120f" font-family="Arial,sans-serif">${esc(v)}</text></g>`;
+}
+
+// стільниця зверху: стіна вгорі, розміри за стіною. Число в кресленні можна торкнутись і виправити
+export function topDraw(room, group, { edit = true } = {}) {
+  const { G, P, cuts } = topGeo(room, group), c = Math.cos(-G[0].h), s = Math.sin(-G[0].h), o0 = G[0].at(0, 0), all = [];
+  const S = p => { const x = p[0] - o0[0], y = p[1] - o0[1], q = [x * c - y * s, x * s + y * c]; all.push(q); return q; };
+  const span = Math.max(1200, ...P.map(p => p.len)), fs = span / (edit ? 19 : 26);
+  let o = '', d = '', t = '';
+  const text = (p, v, h, cls, f) => { let a = ((h * 180 / Math.PI) % 360 + 540) % 360 - 180; if (a > 90.1) a -= 180; if (a <= -90) a += 180; const w = String(v).length * fs * .55 + fs * .8, q = S(p); all.push([q[0] - w / 2, q[1] - w / 2], [q[0] + w / 2, q[1] + w / 2]);
+    t += `<g transform="translate(${n1(q[0])} ${n1(q[1])}) rotate(${n1(a)})"${f && edit ? ` data-fx="${f[0]}" data-l="${esc(f[1])}" role="button" tabindex="0" aria-label="${esc(f[1])}"` : ''}>${f && edit ? `<rect x="${n1(-w / 2 - fs * .3)}" y="${n1(-fs)}" width="${n1(w + fs * .6)}" height="${n1(fs * 2)}" fill="transparent"/>` : ''}<text font-size="${n1(fs * .8)}" class="${cls}" dy=".35em">${v}</text></g>`; };
+  const seg = (a, b, cls) => { const p = S(a), q = S(b); return `<path d="M${n1(p[0])} ${n1(p[1])}L${n1(q[0])} ${n1(q[1])}" class="${cls}"/>`; };
+  const arrow = (a, b) => { d += seg(a, b, 'dim') + [a, b].map(S).map(p => `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${n1(fs * .1)}" class="dimd"/>`).join(''); };
+  const h0 = G[0].h, val = v => v === null || v === undefined ? '?' : n1(v), q = v => v === null || v === undefined ? ' q' : '';
+  P.forEach(p => { o += `<polygon points="${pts(p.pts.map(S))}" class="ctop"/>`; });
+  G.forEach((g, k) => {
+    const h = g.h - h0, a = g.xs, b = g.xe, nm = `Стіна ${g.n}: `, w0 = Math.min(0, a), w1 = Math.max(g.L, b);
+    // стіна смужкою, лише поруч зі стільницею
+    const x0 = Math.max(w0, a - fs * 2), x1 = Math.min(w1, b + fs * 2);
+    o = `<polygon points="${pts([[x0, 0], [x1, 0], [x1, -fs * .3], [x0, -fs * .3]].map(z => S(g.at(...z))))}" class="wall"/>` + o;
+    // бокова стіна, у яку впирається торець
+    [-1, 1].forEach(z => { if (G[k + z] || !touch(room, g, z)) return; const j = (g.i + z + room.walls.length) % room.walls.length, H = layout(room).segs[j], l = Math.min(H.L, 900), f = z > 0 ? 0 : H.L - l, e = -fs * .3, A = (x, y) => S([H.p[0] + H.c * x - H.s * y, H.p[1] + H.s * x + H.c * y]); o = `<polygon points="${pts([A(f, 0), A(f + l, 0), A(f + l, e), A(f, e)])}" class="wall"/>` + o; });
+    let row = fs * 1.5;
+    (g.it.cuts || []).map((u, j) => [u, j]).sort((x, y) => (x[0].x ?? 0) - (y[0].x ?? 0)).forEach(([u, j]) => {
+      const R = u.xr === 'R', from = R ? b : a, x = u.x === null ? (a + b) / 2 : R ? b - u.x : a + u.x;
+      if (u.x !== null && Math.abs(x - from) < 1) return;
+      arrow(g.at(from, -row), g.at(x, -row)); d += seg(g.at(x, -row), g.at(x, 0), 'ext');
+      text(g.at((from + x) / 2, -row - fs * .55), val(u.x), h, 'dt' + q(u.x), [`q.${k}.${j}.x`, nm + cutLabel(u)]); row += fs * 1.35;
+    });
+    const wl = !num(g.it.w), kn = wl ? g.w.len : g.it.w;
+    arrow(g.at(a, -row), g.at(b, -row)); d += seg(g.at(a, -row), g.at(a, 0), 'ext') + seg(g.at(b, -row), g.at(b, 0), 'ext');
+    text(g.at((a + b) / 2, -row - fs * .6), kn ? n1(b - a) : '?', h, 'num' + (kn ? '' : ' q'), wl ? [`y.${g.i}.len`, nm + 'довжина стіни'] : [`l.${k}.w`, nm + 'довжина стільниці']);
+    const wd = (x, off, f, v) => { arrow(g.at(x + off, 0), g.at(x + off, g.D(x))); text(g.at(x + off + Math.sign(off) * fs * .6, g.D(x) / 2), val(v), h + Math.PI / 2, 'num' + q(v), [`l.${k}.${f}`, nm + (f === 'd' ? 'ширина ліворуч' : 'ширина праворуч')]); };
+    if (!k) wd(a, -fs * .8, 'd', g.it.d); if (k === G.length - 1) wd(b, fs * .8, k || num(g.it.dr) ? 'dr' : 'd', g.it.dr ?? g.it.d);
+    [[-1, a], [1, b]].forEach(([z, x]) => { if (!G[k + z] && touch(room, g, z)) { const j = z > 0 ? g.i : (g.i - 1 + room.walls.length) % room.walls.length; text(g.at(x + z * fs * 2.2, -fs * .9), n1(cornerAngle(room, j)) + '°', h, 'ang', [`y.${j}.a`, `Кут ${wname(j)}–${wname((j + 1) % room.walls.length)}`]); } });
+    if (k < G.length - 1) { const an = cornerAngle(room, g.i), z = g.at(b, 0); text([z[0] + (G[k + 1].at(0, -fs * 1.2)[0] - G[k + 1].at(0, 0)[0]) + (g.at(0, -fs * 1.2)[0] - g.at(0, 0)[0]), z[1] + (G[k + 1].at(0, -fs * 1.2)[1] - G[k + 1].at(0, 0)[1]) + (g.at(0, -fs * 1.2)[1] - g.at(0, 0)[1])], n1(an) + '°', 0, 'ang', [`y.${g.i}.a`, `Кут ${g.n}–${G[k + 1].n}`]); }
+    text(g.at((a + b) / 2, Math.min(fs * .9, g.d * .2)), 'Стіна ' + g.n, h, 'cn');
+  });
+  cuts.forEach(e => {
+    const { g, j, c: u } = e, k = g.k, st = `class="chole${e.draft || e.out ? ' dr' : ''}"`, h = g.h - h0;
+    if (e.dia) { const p = S(e.p); o += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${n1(Math.max(e.dia / 2, fs * .2))}" ${st}/>`; return; }
+    if (!e.edge) o += `<polygon points="${pts(e.q.map(S))}" ${st}/>`;
+    const cx = (e.x0 + e.x1) / 2, cy = e.edge ? e.y1 + fs * .7 : (e.y0 + e.y1) / 2;
+    text(g.at(cx, cy - (e.edge ? 0 : fs * .5)), `${val(u.w)}×${val(u.h)}`, h, 'dt' + (u.w && u.h ? '' : ' q'), [`q.${k}.${j}.w`, `${cutLabel(u)}: розмір уздовж стіни`]);
+    if (!e.edge) { text(g.at(cx, cy + fs * .5), cutLabel(u), h, 'il'); const F = u.yr === 'B' ? [0, e.y0] : [e.y1, g.D(cx)], x = e.x1 - fs * .6; arrow(g.at(x, F[0]), g.at(x, F[1])); text(g.at(x + fs * .9, (F[0] + F[1]) / 2), val(u.y), h, 'dt' + q(u.y), [`q.${k}.${j}.y`, `${cutLabel(u)}: ${u.yr === 'B' ? 'від стіни' : 'від переднього краю'}`]); }
+  });
+  const X = all.map(p => p[0]), Y = all.map(p => p[1]), m = fs * .5, bx = [Math.min(...X) - m, Math.min(...Y) - m, Math.max(...X) + m, Math.max(...Y) + m];
+  return `<svg class="draw ctopd" viewBox="${[bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]].map(n1).join(' ')}" role="img" aria-label="Стільниця, вигляд зверху">${o}${d}${t}</svg>`;
 }

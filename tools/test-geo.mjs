@@ -103,3 +103,31 @@ assert.equal(G.address({ city: 'Львів', street: 'Наукова', house: '5
   room.fl = null; assert.equal(G.exportBazis({ id: 'x', name: 'x', rooms: [room] }).rooms[0].walls[0].hl, 2564);
 }
 console.log('geo: ok');
+// стільниця: Г під 90° і 87°, торці по сусідніх стінах, вирізи, короб у куті, чиста підлога
+{
+  const T = await import('../js/top.js'), area = q => Math.abs(q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  const mk = (a, join) => { const r = T.topRoom('gg', 'к'), [A, B] = r.walls; Object.assign(A.items[0], { w: 3000, y: 870 }); Object.assign(B.items[0], { w: 2000, y: 870 }); T.fitWalls(r); A.a = a; A.am = true; r.join = join; return r; };
+  const geo = r => { const g = T.topGroups(r); assert.equal(g.length, 1); return T.topGeo(r, g[0]); };
+  let r = mk(90), t = geo(r); assert.deepEqual(t.P.map(p => [p.n, p.len, p.wid]), [['А', 3000, 600], ['Б', 1400, 600]]); assert.deepEqual(G.check(r), []);
+  t = geo(mk(90, 'b')); assert.deepEqual(t.P.map(p => [p.len, p.wid]), [[2400, 600], [2000, 600]]);
+  t = geo(mk(90, 'one')); assert.deepEqual([t.P.length, area(t.P[0].pts)], [1, 3000 * 600 + 1400 * 600]); assert.equal(t.P[0].pts.length, 6);
+  // кривий кут: частини разом = суцільна, стик лежить на передній лінії наскрізної
+  for (const a of [87, 94]) { const s = geo(mk(a, 'one')), p = geo(mk(a)), q = geo(mk(a, 'b')); near(area(s.P[0].pts), area(p.P[0].pts) + area(p.P[1].pts), 1); near(area(s.P[0].pts), area(q.P[0].pts) + area(q.P[1].pts), 1); assert.ok(p.P[1].pts.filter(z => Math.abs(z[1] - 600) < .01).length === 2, 'стик'); }
+  // П і ніша з різною шириною
+  const u = T.topRoom('pp', 'п'); u.walls.forEach((w, i) => { w.items[0].y = 870; w.items[0].w = [1500, null, 1200][i]; }); u.walls[1].len = 2800; T.fitWalls(u); u.join = 'b'; t = geo(u); assert.deepEqual(t.P.map(p => [p.len, p.wid]), [[900, 600], [2800, 600], [600, 600]]); u.join = 'a'; assert.deepEqual(geo(u).P.map(p => p.len), [1500, 1600, 1200]); u.join = 'one'; near(area(geo(u).P[0].pts), 2800 * 600 + 900 * 600 + 600 * 600, 1);
+  const n = T.topRoom('nish', 'н'); Object.assign(n.walls[1], { len: 2000, a: 88, am: true }); n.walls[0].a = 92; n.walls[0].am = true; Object.assign(n.walls[1].items[0], { y: 900, dr: 650 }); t = geo(n); near(t.P[0].len, 2000 + 600 * Math.tan(2 * Math.PI / 180), 1.5); assert.deepEqual(G.check(n), []);
+  // мийка на другій частині, від стіни і від переднього краю; виліт за край
+  r = mk(90); const c = { ...T.newCut('sink'), x: 1300, y: 60, w: 500, h: 400 }; r.walls[1].items[0].cuts.push(c); t = geo(r); assert.equal(t.P[1].cuts.length, 1); const y = t.P[1].cuts[0]; assert.deepEqual([y.x0, y.x1, y.y0, y.y1], [1050, 1550, 140, 540]);
+  let e = G.exportBazis({ id: 'x', name: 'x', rooms: [r] }).rooms[0]; assert.equal(e.walls[0].items.length, 0); assert.deepEqual([e.tops.length, e.tops[1].y, e.tops[1].t, e.tops[1].a], [2, 832, 38, 90]); assert.deepEqual(e.tops[1].cuts[0].pts[0], [2860, 1050]);
+  c.x = 700; assert.ok(G.check(r).some(k => k.k === 'e' && /стик/.test(k.t))); r.join = 'one'; assert.ok(!G.check(r).some(k => k.k === 'e')); c.x = 5000; assert.ok(G.check(r).some(k => /поза стільницею/.test(k.t)));
+  // короб у самому куті на стіні Б ріже наскрізну А; труба посередині; кран далі від стелі не чіпає
+  r = mk(90); r.fl = 10; r.walls[1].items.push(Object.assign(G.newItem('column'), { x: 0, w: 300, d: 200 })); r.walls[0].items.push(Object.assign(G.newItem('pipe'), { x: 1000, w: 50, z: 30 }));
+  t = geo(r); near(area(t.P[0].pts), 3000 * 600 - 200 * 300 - 50 * 80, 1); near(area(t.P[1].pts), 1400 * 600, 1); e = G.exportBazis({ id: 'x', name: 'x', rooms: [r] }).rooms[0]; assert.equal(e.tops[0].y, 822);
+  r.join = 'one'; near(area(geo(r).P[0].pts), 3000 * 600 + 1400 * 600 - 200 * 300 - 50 * 80, 1);
+  // виріз від стіни з краю, вікно нижче стільниці
+  r = mk(90); r.walls[0].items[0].cuts.push({ ...T.newCut('wall'), x: 0, w: 150, h: 100 }); near(area(geo(r).P[0].pts), 3000 * 600 - 15000, 1); r.walls[0].items.push(Object.assign(G.newItem('window'), { x: 500, y: 850 })); assert.ok(G.check(r).some(k => /перекриває «Вікно» на 20/.test(k.t)));
+  // у замкненій кімнаті через останній кут, у тому числі прив'язка справа
+  const q = G.newRoom('rect', 'к'); q.h = 2700; q.walls.forEach((w, i) => { w.len = [4000, 3000][i % 2]; }); q.walls[3].items.push(Object.assign(G.newItem('top'), { x: 0, xr: 'R', w: 2000, y: 870 })); q.walls[0].items.push(Object.assign(G.newItem('top'), { w: 2500, y: 870 })); assert.deepEqual(geo(q).P.map(p => [p.n, p.len]), [['Г', 2000], ['А', 1900]]);
+  const ph = G.itemFromPhoto(q, q.walls[1], 'top', [500, 800], [2500, 880]); assert.deepEqual([ph.x, ph.w, ph.y, ph.h, ph.d], [500, 2000, 880, 38, 600]);
+}
+console.log('top: ok');
