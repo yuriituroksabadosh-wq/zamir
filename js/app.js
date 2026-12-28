@@ -7,7 +7,7 @@ import * as DB from './store.js';
 import * as Laser from './laser.js';
 import { CHECK, HELP } from './texts.js';
 
-const VER = '1.10.0'; // разом із V у sw.js
+const VER = '1.11.0'; // разом із V у sw.js
 
 const $ = s => document.querySelector(s), main = $('#main'), padEl = $('#pad');
 const fmt = v => v === null || v === undefined || Number.isNaN(+v) ? '—' : String(Math.round(v * 100) / 100).replace('.', ',');
@@ -195,7 +195,7 @@ const gallery = (f, bare) => {
 const url = s => urls[s.id] ||= URL.createObjectURL(s.blob);
 
 function vList() {
-  return { title: 'Замір М3', html: `<button class="big" data-act="snap">Сфотографувати стіну</button><p class="mut">Фото, стрілки, числа. З них вийде стіна для БАЗИСу.</p><div class="row"><button class="b wide" data-go="#top/1">Замір стільниці</button><button class="b" data-act="new">Замір без фото, від плану</button></div>
+  return { title: 'Замір М3', html: `<button class="big" data-act="snap">Сфотографувати стіну</button><p class="mut">Фото, стрілки, числа. З них вийде стіна для БАЗИСу.</p><div class="row"><button class="b wide" data-go="#top/1">Ескіз стільниці</button><button class="b" data-act="new">Замір без фото, від плану</button></div>
     <div class="list">${list.map(p => '<div class="lr">' + `<button class="th" data-go="#p/${p.id}" data-th="${p.id}" aria-hidden="true" tabindex="-1"${thumbs[p.id] ? ` style="background-image:url('${thumbs[p.id]}')"` : ''}></button>` + li('#p/' + p.id, esc(G.label(p)), esc([p.client, G.address(p)].filter(Boolean).join(', ')) + (p.client || G.address(p) ? '<br>' : '') + `${today(p.changed)} · ${p.rooms.map(r => esc(r.name)).join(', ') || 'порожній'}`) + `<button class="del" data-act="delproject" data-id="${p.id}" aria-label="Видалити замір ${esc(G.label(p))}">${icon('bin')}</button></div>`).join('') || '<p class="mut">Замірів ще немає. Сфотографуй стіну або подивись приклад.</p>'}</div>
     <div class="row"><button class="b" data-go="#help/1">Як міряти</button>${list.length ? '' : '<button class="b" data-act="demo">Показати приклад</button>'}<button class="b" data-act="restore">Відновити з копії</button>${inst ? '<button class="b" data-act="install">На головний екран</button>' : ''}</div>
     ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? '<p class="mut">Щоб додаток працював без інтернету і не губив дані: «Поділитися» → «На початковий екран». Заміри роби вже з нього.</p>' : ''}
@@ -214,7 +214,7 @@ function vProject() {
     ${tx('p.code', 'Код дверей', { cls: 'w2' })}${P.address ? tx('p.address', 'Адреса зі старої версії', { cls: 'w4' }) : ''}
     ${tx('p.note', 'Нотатки', { cls: 'w4', area: 1 })}</div></div>
     <h2>Фото з розмірами</h2><button class="big" data-act="snap">Сфотографувати стіну</button>${gallery(() => true, 1)}
-    <div class="row"><button class="b" data-go="${path('p')}/top/1">Замір стільниці</button></div>
+    <div class="row"><button class="b" data-go="${path('p')}/top/1">Ескіз стільниці</button></div>
     <h2>Приміщення</h2>
     <div class="list">${P.rooms.map(r => { const e = G.check(r).filter(c => c.k === 'e').length; return li(`${path('p')}/r/${r.id}`, esc(r.name), e ? `<span class="q">лишилось: ${e}</span>` : 'заміряно', ''); }).join('')}</div>
     <details${P.rooms.length ? '' : ' open'}><summary>Додати приміщення</summary><div class="pres">${Object.entries(G.PRESETS).map(([k, p]) => `<button data-act="room" data-k="${k}">${plan(G.newRoom(k, p.n), { link: false })}${p.n}</button>`).join('')}</div></details>
@@ -290,7 +290,7 @@ function vItem() {
 }
 
 // ---------- стільниця
-const vPick = () => ({ title: 'Замір стільниці', back: P ? path('p') : '#', html: `<p>Яка вона? Стіни й кути виправиш далі.</p><div class="pres two">${Object.entries(T.SHAPES).map(([k, s]) => `<button data-act="topnew" data-k="${k}">${(r => topDraw(r, T.topGroups(r)[0], { edit: false }))(T.topRoom(k, s[0]))}${s[0]}</button>`).join('')}</div>${P?.rooms.some(r => !r.only) ? '<p class="mut">Кімната вже заміряна? Відкрий її і додай стільницю на стіну: кути, труби й короби врахуються самі.</p>' : ''}` });
+const vPick = () => ({ title: 'Ескіз стільниці', back: P ? path('p') : '#', html: `<p>Вибери форму, далі лише числа.</p><div class="pres two">${Object.entries(T.SHAPES).map(([k, s]) => `<button data-act="topnew" data-k="${k}">${(r => topDraw(r, T.topGroups(r)[0], { edit: false }))(T.topRoom(k, s[0]))}${s[0]}</button>`).join('')}</div>${P?.rooms.some(r => !r.only) ? '<p class="mut">Кімната вже заміряна? Відкрий її і додай стільницю на стіну: кути, труби й короби врахуються самі.</p>' : ''}` });
 function vTop() {
   const r = room(), g = grp(), geo = T.topGeo(r, g), it = item(), many = g.length > 1, n = r.walls.length, nx = (i, d) => r.closed ? (i + d + n) % n : i + d;
   const cors = [], on = new Set(g.map(q => q.i)); g.forEach(q => [-1, 1].forEach(d => { if (!T.touch(r, q, d)) return; const i = d > 0 ? q.i : nx(q.i, -1); if (!cors.includes(i)) cors.push(i); }));
@@ -317,18 +317,48 @@ function vTop() {
     ${g.map(leg).join('')}
     ${cors.length ? `<h2>Кути стін</h2><div class="flds">${cors.map(i => fld(`y.${i}.a`, cn(i), { v: G.cornerAngle(r, i), u: '°', est: !r.walls[i].am })).join('')}</div><div class="chips">${cors.map(i => `<button data-act="tapeon" data-n="${i}" aria-pressed="${tape.n === i}" style="--c:var(--gold)">${cn(i)} рулеткою</button>`).join('')}</div>` : ''}
     ${cors.includes(tape.n) ? `<p class="mut">Відклади від кута по 1000 мм на обох стінах, на висоті стільниці, і заміряй між мітками.</p><div class="flds">${fld('k.a', 'По стіні ' + G.wname(tape.n), { v: tape.a ?? 1000 })}${fld('k.b', 'По стіні ' + G.wname(nx(tape.n, 1)), { v: tape.b ?? 1000 })}${fld('k.c', 'Між мітками', { ph: '1414 = 90°' })}</div>` : ''}
-    <h2>Уся стільниця</h2><div class="flds">${fld('t.y', `Від ${it.yr === 'C' ? 'стелі' : 'підлоги'} до верху`, { ph: '≈ ' + T.TOP_H, est: !!it.ap?.includes('y') })}${fld('t.h', 'Товщина')}</div>${G.floorNote(r) ? `<p class="mut">${G.floorNote(r)}</p>` : ''}
+    ${r.only ? '' : '<h2>Уся стільниця</h2>'}<div class="flds">${r.only ? '' : fld('t.y', `Від ${it.yr === 'C' ? 'стелі' : 'підлоги'} до верху`, { ph: '≈ ' + T.TOP_H, est: !!it.ap?.includes('y') })}${fld('t.h', 'Товщина')}</div>${!r.only && G.floorNote(r) ? `<p class="mut">${G.floorNote(r)}</p>` : ''}
     <h2>Вирізи</h2>${g.map((q, k) => (q.it.cuts || []).map((c, j) => cut(q, k, c, j)).join('')).join('')}
     <div class="types">${Object.entries(T.CUTS).map(([k, t]) => `<button data-act="cutadd" data-k="${k}" style="--c:${G.TYPES.top.c}">+ ${t.n}</button>`).join('')}</div>
     <h2>Перевірка</h2>${checks(r, G.check(r).filter(c => on.has(c.wall) || cors.includes(c.wall)).map(({ k, t }) => ({ k, t })))}
     ${grow.length ? `<div class="row">${grow.map(([q, d]) => `<button class="b" data-act="legadd" data-d="${d}">Продовжити на стіну ${G.wname(nx(q.i, d))}</button>`).join('')}</div>` : ''}
-    <h2>Фото</h2>${gallery(s => s.rid === r.id)}${tx('i.note', 'Нотатки: декор, крайка, плінтус', { area: 1 })}
-    <button class="big" data-act="bazis">Файл для БАЗИСу</button>
-    <div class="row">${many ? g.map(q => `<button class="b red" data-act="legdel" data-id="${q.it.id}">Прибрати частину ${G.wname(q.i)}</button>`).join('') : ''}<button class="b red" data-act="topdel">Видалити стільницю</button></div>` };
+    <h2>Фото</h2>${gallery(s => s.rid === r.id)}
+    <h2>Куди це</h2>${seg('r.goal', Object.entries(GOALS), 'work')}<div class="flds">${tx('p.num', '№ замовлення')}</div>${tx('i.note', r.goal === 'claim' ? 'Що не так: сколи, розмір, крайка' : 'Коментар: декор, крайка, плінтус', { area: 1 })}
+    <button class="big sendb" data-act="sendtop">Надіслати: ${(GOALS[r.goal] || GOALS.work).toLowerCase()}</button>
+    <div class="row"><button class="b" data-act="bazis">Файл для БАЗИСу</button>${many ? g.map(q => `<button class="b red" data-act="legdel" data-id="${q.it.id}">Прибрати частину ${G.wname(q.i)}</button>`).join('') : ''}<button class="b red" data-act="topdel">Видалити стільницю</button></div>` };
+}
+// виріз словами: назва, стіна, уздовж, углиб, розмір
+const cutInfo = ({ c, g, n, edge }) => {
+  const f = T.cutF(c), side = c.xr === 'R' ? 'справа' : 'зліва', y = (c.yr === 'B' ? 'від стіни ' : 'від переду ') + fmt(c.y);
+  return [n, g.n, edge ? T.SIDES[T.sideOf(c)] + (f.includes('x') ? `, ${side} ${fmt(c.x)}` : '') : `${side} ${fmt(c.x)} до центру`, edge && !f.includes('y') ? '' : y, f.includes('o') ? '⌀' + fmt(c.dia) : `${fmt(c.w)}×${fmt(c.h)}${c.r ? ', R' + fmt(c.r) : ''}`];
+};
+const GOALS = { work: 'В роботу', claim: 'Рекламація' };
+// аркуш-картинка для месенджера: без телефону й адреси клієнта
+async function topSheet(r, g) {
+  const q = T.topGeo(r, g), W = 1400, M = 60, box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1000px'; box.innerHTML = topDraw(r, g, { edit: false }); document.body.append(box);
+  const svg = box.firstElementChild, vb = svg.getAttribute('viewBox').split(' ').map(Number), k = Math.min((W - 2 * M) / vb[2], 1100 / vb[3]), dw = Math.round(vb[2] * k), dh = Math.round(vb[3] * k);
+  // картинка не бачить app.css, тому стилі вписуємо в самі елементи
+  svg.querySelectorAll('*').forEach(e => { const s = getComputedStyle(e); e.setAttribute('style', ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'paint-order', 'font-weight', 'text-anchor'].map(p => p + ':' + s.getPropertyValue(p)).join(';') + ';font-family:Arial,sans-serif'); });
+  svg.removeAttribute('class'); svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', dw); svg.setAttribute('height', dh); const src = new XMLSerializer().serializeToString(svg); box.remove();
+  const im = new Image(), logo = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src); logo.src = 'icons/icon-192.png'; await Promise.all([im.decode(), logo.decode().catch(() => {})]);
+  const c = document.createElement('canvas'), x = c.getContext('2d'), font = (n, b) => { x.font = `${b ? 'bold ' : ''}${n}px Arial,sans-serif`; }, lines = [];
+  const put = (t, n, b, col = '#15120f') => { font(n, b); String(t).split('\n').forEach(p => { let l = ''; p.split(/\s+/).forEach(w => { if (l && x.measureText(l + ' ' + w).width > W - 2 * M) { lines.push([l, n, b, col]); l = w; } else l = l ? l + ' ' + w : w; while (x.measureText(l).width > W - 2 * M) { let z = l.length; while (z > 1 && x.measureText(l.slice(0, z)).width > W - 2 * M) z--; lines.push([l.slice(0, z), n, b, col]); l = l.slice(z); } }); lines.push([l, n, b, col]); }); };
+  const claim = r.goal === 'claim', note = [...new Set(q.G.map(z => z.it.note?.trim()).filter(Boolean))], bad = q.msg.filter(m => m.k === 'e');
+  put(q.P.map(p => `${q.P.length > 1 ? 'Деталь ' + p.n + ': ' : ''}${fmt(p.len)}×${fmt(p.wid)}×${fmt(p.g.r.h)}`).join('\n'), 46, 1);
+  if (g.length > 1) put(r.join === 'one' ? 'Суцільна' : 'Зі стиком у куті', 34);
+  q.cuts.forEach(u => { const [n, w, s, y, z] = cutInfo(u); put(`${n} ${z}: ${[g.length > 1 ? 'стіна ' + w : '', s.toLowerCase(), y].filter(Boolean).join(', ')}`, 34); });
+  q.msg.filter(m => m.k === 'w').forEach(m => put('Увага: ' + m.t, 30, 0, '#7d5e2c'));
+  if (note.length) { put('', 14); put(claim ? 'Що не так' : 'Коментар', 34, 1, claim ? '#b3261e' : '#7d5e2c'); note.forEach(t => put(t, 38)); }
+  if (bad.length) { put('', 14); put('Не заповнено або не сходиться', 34, 1, '#b3261e'); bad.forEach(m => put(m.t, 34, 0, '#b3261e')); }
+  const top = 170, H = top + 40 + dh + 40 + lines.reduce((s, l) => s + l[1] * 1.4, 0) + M; c.width = W; c.height = Math.ceil(H);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = claim ? '#b3261e' : '#15120f'; x.fillRect(0, 0, W, top); if (logo.naturalWidth) x.drawImage(logo, 40, 25, 120, 120);
+  x.textBaseline = 'middle'; x.fillStyle = '#fff'; font(60, 1); x.fillText((GOALS[r.goal] || GOALS.work).toUpperCase(), 190, 62); font(36); x.fillText([P.num && '№' + String(P.num).replace(/^№\s*/, ''), r.name, today(Date.now())].filter(Boolean).join('   '), 190, 122, W - 190 - M);
+  x.drawImage(im, (W - dw) / 2, top + 40, dw, dh); let y = top + 80 + dh; lines.forEach(([t, n, b, col]) => { font(n, b); x.fillStyle = col; x.fillText(t, M, y + n * .7); y += n * 1.4; });
+  return new Promise(ok => c.toBlob(ok, 'image/png'));
 }
 const topPrint = r => T.topGroups(r).map(g => { const q = T.topGeo(r, g), x = q.G[0]; return `<section><h2>${esc(r.name)}${r.only ? '' : ', стільниця'} ${q.G.map(z => z.n).join('–')}</h2>${topDraw(r, g, { edit: false })}
-  <p>${q.P.map(p => `Деталь ${p.n}: ${fmt(p.len)}×${fmt(p.wid)}×${fmt(p.g.r.h)}`).join('; ')}. Верх від підлоги ${x.it.y === null ? '?' : fmt(x.top)}.${g.length > 1 ? (r.join === 'one' ? ' Суцільна.' : ' Зі стиком у куті.') : ''}</p>
-  ${q.cuts.length ? `<div class="scroll"><table><tr><th>Виріз</th><th>Стіна</th><th>По довжині</th><th>По ширині</th><th>Розмір</th></tr>${q.cuts.map(({ c, g: z, n, edge }) => edge ? `<tr><td>${n}</td><td>${z.n}</td><td>${T.SIDES[T.sideOf(c)]}${T.cutF(c).includes('x') ? `, ${c.xr === 'R' ? 'справа' : 'зліва'} ${fmt(c.x)}` : ''}</td><td>${T.cutF(c).includes('y') ? (c.yr === 'B' ? 'від стіни ' : 'від переду ') + fmt(c.y) : ''}</td><td>${fmt(c.w)}×${fmt(c.h)}${c.r ? ', R' + fmt(c.r) : ''}</td></tr>` : `<tr><td>${n}</td><td>${z.n}</td><td>${c.xr === 'R' ? 'справа' : 'зліва'} ${fmt(c.x)} до центру</td><td>${(c.yr === 'B' ? 'від стіни ' : 'від переду ') + fmt(c.y)}</td><td>${T.CUTS[c.type].f.includes('o') ? '⌀' + fmt(c.dia) : fmt(c.w) + '×' + fmt(c.h) + (c.r ? ', R' + fmt(c.r) : '')}</td></tr>`).join('')}</table></div>` : ''}${q.G.map(z => z.it.note).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</section>`; }).join('');
+  <p>${q.P.map(p => `Деталь ${p.n}: ${fmt(p.len)}×${fmt(p.wid)}×${fmt(p.g.r.h)}`).join('; ')}.${r.only ? '' : ` Верх від підлоги ${x.it.y === null ? '?' : fmt(x.top)}.`}${g.length > 1 ? (r.join === 'one' ? ' Суцільна.' : ' Зі стиком у куті.') : ''}</p>
+  ${q.cuts.length ? `<div class="scroll"><table><tr><th>Виріз</th><th>Стіна</th><th>По довжині</th><th>По ширині</th><th>Розмір</th></tr>${q.cuts.map(u => `<tr>${cutInfo(u).map(z => `<td>${z}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}${q.G.map(z => z.it.note).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</section>`; }).join('');
 
 // фото, прив'язане до стіни
 const pw = s => { const r = P.rooms.find(x => x.id === s.rid), w = r?.walls.find(x => x.id === s.wid); return w ? { r, w, i: r.walls.indexOf(w), refs: G.photoRefs(r, w), map: G.photoMap(r, w, s.cal) } : null; };
@@ -607,10 +637,19 @@ function vPrint() {
 const TR = { а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'iu', я: 'ia' };
 const slug = s => [...String(s).toLowerCase()].map(c => TR[c] ?? c).join('').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'zamir';
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
-async function give(blob, name) {
+// кілька картинок одним «Поділитися»; false — телефон просить торкнутись ще раз
+async function giveAll(l) {
+  const fs = l.map(([b, n]) => new File([b], n, { type: b.type }));
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: fs })) {
+    try { await navigator.share({ files: fs }); return true; } catch (e) { if (e.name === 'AbortError') return true; if (e.name === 'NotAllowedError') return false; }
+  }
+  for (const [b, n] of l) await give(b, n, 1);
+  return true;
+}
+async function give(blob, name, save) {
   // .json частина телефонів ділитися не дає, тому через «Поділитися» йде .txt; скрипт БАЗИСу читає обидва
   const touch = matchMedia('(pointer:coarse)').matches;
-  if (touch && navigator.canShare) {
+  if (!save && touch && navigator.canShare) {
     const f = blob.type.startsWith('image') ? new File([blob], name, { type: blob.type }) : new File([blob], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
     if (navigator.canShare({ files: [f] })) {
       try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -756,6 +795,18 @@ const A = {
   phend() { trace = null; render(); toast('Трубу закінчено. Наступний дотик почне нову'); },
   phtype({ k }) { ptype = k; trace = null; render(); },
   async delphoto() { if (!confirm('Видалити фото?')) return; const s = shot(), b = vPhoto().back; await DB.delPhoto(s.id); del(shots, s); go(b); },
+  async sendtop() {
+    const r = room(), g = grp(), ph = shots.filter(s => s.rid === r.id), sig = JSON.stringify([r, P.num, ph.map(s => [s.id, s.marks])]);
+    if (A.busy) return; A.busy = 1;
+    try {
+      if (A.ready?.sig !== sig) {
+        toast('Готую картинку…'); const nm = `${r.goal === 'claim' ? 'reklamatsiia' : 'v-robotu'}-${slug(P.num ? P.num + ' ' + r.name : r.name)}`, l = [[await topSheet(r, g), nm + '.png']];
+        for (const [i, s] of ph.entries()) l.push([await flat(s), `${nm}-foto-${i + 1}.jpg`]);
+        A.ready = { sig, l };
+      }
+      if (await giveAll(A.ready.l)) A.ready = null; else toast('Готово. Торкнись «Надіслати» ще раз');
+    } catch (e) { console.error(e); toast('Картинка не вийшла: ' + e.message); } finally { A.busy = 0; }
+  },
   async sharephoto() { await give(await flat(shot()), slug(G.label(P)) + '-foto.jpg'); },
   async delproject({ id = P?.id }) { const p = P || list.find(x => x.id === id); if (!p || !confirm(`Видалити «${G.label(p)}» разом з фото? Повернути можна буде лише з резервної копії.`)) return; await saving; await DB.delProject(id); toast('Видалено: ' + G.label(p)); if (P) { P = null; go('#'); } else route(); },
   async backup() { const ph = []; for (const { blob, ...s } of shots) ph.push({ ...s, data: await b64(blob) }); await give(new Blob([JSON.stringify({ fmt: 'm3-zamir-backup', v: 1, project: P, photos: ph })], { type: 'application/json' }), `kopiia-${slug(G.label(P))}-${stamp()}.json`); },

@@ -127,3 +127,5 @@ body.fs #toast{top:136px;bottom:auto}.strip{scrollbar-width:none}.strip::-webkit
 body.fs #news{bottom:auto;top:120px}@media print{#news{display:none}}
 .seg.sq{display:grid;grid-template-columns:1fr 1fr;gap:1.5px;background:var(--ink)}.seg.sq button{background:#fff;border:0!important}.seg.sq button[aria-pressed=true]{background:var(--ink)}
 .seg.sq button:last-child:nth-child(odd){grid-column:1/-1}
+.sendb{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 0 0 4px var(--bg)}
+body:not(.padon):has(.sendb) #toast{bottom:calc(84px + env(safe-area-inset-bottom))}

@@ -105,7 +105,7 @@ export function topGeo(room, group) {
   const cuts = [], notch = [];
   G.forEach(g => {
     const nm = `Стільниця ${g.n}`, low = g.top - g.r.h;
-    if (!num(g.it.y) && !g.k) add('w', `Стільниця: висота не заміряна, рахую ${TOP_H}`, g.i);
+    if (!num(g.it.y) && !g.k && !room.only) add('w', `Стільниця: висота не заміряна, рахую ${TOP_H}`, g.i);
     if (!num(g.it.d)) add('e', `${nm}: ширина не заміряна`, g.i);
     const wallCut = (n, a, b, e, own) => { const f = [a <= g.xs + 1 ? 60 : 0, b >= g.xe - 1 ? 60 : 0]; notch.push({ g, n, own, a, b, e, q: [g.at(a - f[0], -60), g.at(b + f[1], -60), g.at(b + f[1], e), g.at(a - f[0], e)] }); };
     g.w.items.forEach(it => {
