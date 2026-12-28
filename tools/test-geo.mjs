@@ -131,3 +131,4 @@ console.log('geo: ok');
   const ph = G.itemFromPhoto(q, q.walls[1], 'top', [500, 800], [2500, 880]); assert.deepEqual([ph.x, ph.w, ph.y, ph.h, ph.d], [500, 2000, 880, 38, 600]);
 }
 console.log('top: ok');
+{ const fs = await import('node:fs'), f = n => fs.readFileSync(new URL('../' + n, import.meta.url), 'utf8'); assert.equal(f('js/app.js').match(/VER = '([\d.]+)'/)[1], f('sw.js').match(/zamir-([\d.]+)/)[1], 'версія в app.js і sw.js'); }

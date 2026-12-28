@@ -7,6 +7,8 @@ import * as DB from './store.js';
 import * as Laser from './laser.js';
 import { CHECK, HELP } from './texts.js';
 
+const VER = '1.9.1'; // разом із V у sw.js
+
 const $ = s => document.querySelector(s), main = $('#main'), padEl = $('#pad');
 const fmt = v => v === null || v === undefined || Number.isNaN(+v) ? '—' : String(Math.round(v * 100) / 100).replace('.', ',');
 const today = d => new Date(d).toLocaleDateString('uk-UA');
@@ -193,10 +195,11 @@ const gallery = (f, bare) => {
 const url = s => urls[s.id] ||= URL.createObjectURL(s.blob);
 
 function vList() {
-  return { title: 'Замір М3', html: `<button class="big" data-act="snap">Сфотографувати стіну</button><p class="mut">Фото, стрілки, числа. З них вийде стіна для БАЗИСу.</p><div class="row"><button class="b" data-go="#top/1">Замір стільниці</button><button class="b" data-act="new">Замір без фото, від плану</button></div>
+  return { title: 'Замір М3', html: `<button class="big" data-act="snap">Сфотографувати стіну</button><p class="mut">Фото, стрілки, числа. З них вийде стіна для БАЗИСу.</p><div class="row"><button class="b wide" data-go="#top/1">Замір стільниці</button><button class="b" data-act="new">Замір без фото, від плану</button></div>
     <div class="list">${list.map(p => '<div class="lr">' + `<button class="th" data-go="#p/${p.id}" data-th="${p.id}" aria-hidden="true" tabindex="-1"${thumbs[p.id] ? ` style="background-image:url('${thumbs[p.id]}')"` : ''}></button>` + li('#p/' + p.id, esc(G.label(p)), esc([p.client, G.address(p)].filter(Boolean).join(', ')) + (p.client || G.address(p) ? '<br>' : '') + `${today(p.changed)} · ${p.rooms.map(r => esc(r.name)).join(', ') || 'порожній'}`) + `<button class="del" data-act="delproject" data-id="${p.id}" aria-label="Видалити замір ${esc(G.label(p))}">${icon('bin')}</button></div>`).join('') || '<p class="mut">Замірів ще немає. Сфотографуй стіну або подивись приклад.</p>'}</div>
     <div class="row"><button class="b" data-go="#help/1">Як міряти</button>${list.length ? '' : '<button class="b" data-act="demo">Показати приклад</button>'}<button class="b" data-act="restore">Відновити з копії</button>${inst ? '<button class="b" data-act="install">На головний екран</button>' : ''}</div>
-    ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? '<p class="mut">Щоб додаток працював без інтернету і не губив дані: «Поділитися» → «На початковий екран». Заміри роби вже з нього.</p>' : ''}` };
+    ${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? '<p class="mut">Щоб додаток працював без інтернету і не губив дані: «Поділитися» → «На початковий екран». Заміри роби вже з нього.</p>' : ''}
+    <p class="mut ver">Версія ${VER} <button class="b" data-act="update">Оновити</button></p>` };
 }
 const vHelp = () => ({ title: 'Як міряти', back: '#', html: HELP });
 
@@ -762,6 +765,11 @@ const A = {
     await give(new Blob([G.asciiJson(G.exportBazis(P))], { type: 'application/json' }), `zamir-${slug(G.label(P))}-${stamp()}.json`);
   },
   print() { window.print(); },
+  async update() {
+    if (fresh) { await saving; return location.reload(); }
+    toast('Шукаю нову версію…');
+    try { const t = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text()), v = t.match(/zamir-([\d.]+)/)?.[1]; if (v === VER) return toast('У тебе найновіша версія, ' + VER); await swr?.update(); if (!swr?.installing && !swr?.waiting) news(); } catch { toast('Немає інтернету, оновлю пізніше'); }
+  },
   async install() { inst.prompt(); await inst.userChoice; inst = null; render(); },
   async laser() {
     if (dev) { dev.gatt.disconnect(); return; }
@@ -826,5 +834,16 @@ let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classLis
 
 addEventListener('hashchange', async () => { if (parse().w !== R.w || parse().i !== R.i) tape = {}; trace = null; drawing = false; sel = null; angp = []; sheet = ''; armed = false; tool = 'dim'; view = { k: 1, x: 0, y: 0 }; await route(); const f = A.after; delete A.after; f?.(); });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; if (!P) render(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// нова версія: айфон тримає додаток у пам'яті, тому перевіряємо щоразу, як його розгорнули
+let swr = null, fresh = false;
+function news() {
+  if (fresh) return; fresh = true;
+  if (!P && !R.help && !R.top) return location.reload();
+  const b = document.createElement('button'); b.id = 'news'; b.dataset.act = 'update'; b.textContent = 'Є нова версія. Оновити'; document.body.append(b);
+}
+if ('serviceWorker' in navigator) {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', news);
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swr = r; }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) swr?.update().catch(() => {}); });
+}
 route();

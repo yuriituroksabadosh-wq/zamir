@@ -122,3 +122,6 @@ body.fs #toast{top:136px;bottom:auto}.strip{scrollbar-width:none}.strip::-webkit
 .ctop{fill:#c9a46a;fill-opacity:.5;stroke:#7d5e2c;stroke-width:10}.chole{fill:#fff;stroke:var(--ink);stroke-width:9}.chole.dr{stroke:var(--red);stroke-dasharray:30 22}
 .ctopd .ang{stroke:#fff;font-weight:700}svg [data-fx]{cursor:pointer}.sz{font-size:20px;font-variant-numeric:tabular-nums}.two{grid-template-columns:1fr 1fr}
 .cutc{margin:10px 0}.cutc h2{display:flex;justify-content:space-between;align-items:center}.cutc .del{width:46px;height:46px;border:0;background:none;color:#a3372a}.cutc .del svg{width:24px;height:24px}
+.b.wide{flex:1 1 100%;background:var(--gold)}.ver{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:24px}
+#news{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;min-height:50px;padding:10px 20px;border:2px solid var(--ink);border-radius:25px;background:var(--gold);font-weight:700;box-shadow:0 4px 18px #0006}
+body.fs #news{bottom:auto;top:120px}@media print{#news{display:none}}
