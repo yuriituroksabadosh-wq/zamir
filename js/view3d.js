@@ -69,7 +69,7 @@ export function build(room, { sel = '', fronts = true, bad = new Set() } = {}) {
   M.counters(room).forEach(c => bx('m', lay.segs[c.i], [c.x0, c.y, 0, c.x1, c.y + M.TOP_T, c.d], C.top));
   M.mods(room).forEach(q => {
     const s = lay.segs[q.i], on = q.m.id === sel, er = bad.has(q.m.id);
-    M.parts(q).forEach(p => { if (p.f && !fronts) return; const gl = p.c === 'glass' && p.f; let c = C[p.c] || C.body; if (p.f && p.c !== 'handle') c = er ? C.bad : on ? C.sel : c; else if (on && !fronts && p.c === 'body') c = C.sel; bx(gl ? 'glass' : 'm', s, p.b, c, { al: gl ? .45 : 1 }); });
+    M.build(room, q, lay).forEach(p => { if (p.f && !fronts) return; const gl = p.c === 'glass' && p.f; let c = C[p.c] || C.body; if (p.f && p.c !== 'handle') c = er ? C.bad : on ? C.sel : c; else if (on && !fronts && p.c === 'body') c = C.sel; bx(gl ? 'glass' : 'm', s, p.b, c, { al: gl ? .45 : 1 }); });
   });
   return S.g;
 }

@@ -3,31 +3,32 @@
 import { layout, resolve, wlen, hAt, wname, itemName, uid, cornerAngle, floorT } from './geo.js';
 const num = v => v !== null && v !== undefined && !Number.isNaN(v), R = Math.round;
 
-// розміри з «Кухня рядком 1.1»: верх нижніх, стільниця, фартух, кутовий
+// будова й розміри з бази «Корпус» (1.МН Стандарт, 2.МВ) і «Кухня рядком 1.1»: верх нижніх, стільниця, фартух, кутовий
+// bk — відступ задньої стінки від стіни: за нижніми лишається 54 мм на труби
 export const BASE_H = 871, TOP_T = 38, TOP_D = 600, APRON = 600, COR_W = 1063, COR_OFF = 613;
-const UP_Y = BASE_H + TOP_T + APRON, T = 18, FR = 20;
+const UP_Y = BASE_H + TOP_T + APRON, T = 18;
 // рядки фасаду згори вниз: t — що, mm — висота (без неї ділять решту порівну), n — стулок, sh — полиць, rod — штанга, hg — петлі
-const D = (o = {}) => ({ t: 'door', n: 1, hg: 'L', sh: 1, ...o }), W = (o = {}) => ({ t: 'draw', ...o }), low = { w: 600, h: BASE_H, d: 580, y: 0, pl: 100, top: 1, tier: 'low' }, up = { w: 600, h: 720, d: 340, y: UP_Y, tier: 'up' }, tall = { w: 600, h: 2200, d: 580, y: 0, pl: 100, tier: 'tall' }, ward = { ...tall, w: 900, d: 600, pl: 60, full: 1 };
+const D = (o = {}) => ({ t: 'door', n: 1, hg: 'L', sh: 1, ...o }), W = (o = {}) => ({ t: 'draw', ...o }), low = { w: 600, h: BASE_H, d: 597, y: 0, pl: 100, bk: 54, legs: 1, top: 1, tier: 'low' }, up = { w: 600, h: 600, d: 338, y: UP_Y, tier: 'up' }, tall = { w: 600, h: 2500, d: 597, y: 0, pl: 100, bk: 14, legs: 1, tier: 'tall' }, ward = { ...tall, w: 900, d: 600, pl: 60, legs: 0, bk: 0, full: 1 };
 export const KINDS = {
   f1l: { n: '1 фасад, петлі зліва', g: 'low', ...low, w: 450, lim: [150, 600], s: '1ф', r: [D()] },
   f1r: { n: '1 фасад, петлі справа', g: 'low', ...low, w: 450, lim: [150, 600], s: '1ф п', r: [D({ hg: 'R' })] },
   f2: { n: '2 фасади', g: 'low', ...low, w: 800, lim: [400, 1000], s: '2ф', r: [D({ n: 2 })] },
   d2: { n: '2 шухляди', g: 'low', ...low, lim: [300, 1200], s: '2ш', r: [W(), W()] },
-  d3: { n: '3 шухляди', g: 'low', ...low, lim: [300, 1200], s: '3ш', r: [W({ mm: 150 }), W(), W()] },
-  sink: { n: 'Мийка', g: 'low', ...low, lim: [450, 1000], s: 'мийка', on: 'sink', r: [D({ n: 2, sh: 0 })] },
-  oven: { n: 'Духовка + варильна', g: 'low', ...low, fix: [600], s: 'духовка', on: 'hob', r: [{ t: 'oven', mm: 595 }, W()] },
+  d3: { n: '3 шухляди', g: 'low', ...low, lim: [300, 1200], s: '3ш', r: [W({ mm: 192 }), W(), W()] },
+  sink: { n: 'Мийка', g: 'low', ...low, lim: [450, 1000], s: 'мийка', on: 'sink', bk: 37, nb: 1, r: [D({ sh: 0 })] },
+  oven: { n: 'Духовка + варильна', g: 'low', ...low, fix: [600], s: 'духовка', on: 'hob', nb: 1, r: [{ t: 'oven' }, W({ mm: 175 })] },
   pm: { n: 'Посудомийка', g: 'low', ...low, fix: [450, 600], s: 'пм', r: [{ t: 'mach' }] },
   stove: { n: 'Плита окрема', g: 'low', ...low, h: 900, pl: 0, top: 0, free: 1, s: 'плита', on: 'hob', r: [{ t: 'oven' }] },
   cor1: { n: 'Кутовий нижній', g: 'low', ...low, w: COR_W, fix: [COR_W], s: 'кут', cor: 1, r: [D()] },
-  tf: { n: 'Пенал холодильник', g: 'tall', ...tall, lim: [600, 700], s: 'пенал хол', r: [D({ sh: 2 }), D({ mm: 1300, sh: 3 })] },
-  tff: { n: 'Холодильник окремий', g: 'tall', ...tall, w: 666, lim: [666, 800], s: 'пенал хол окремий', r: [D({ mm: 300, n: 2, sh: 0 }), { t: 'fridge' }] },
-  to: { n: 'Пенал духовка + СВЧ', g: 'tall', ...tall, fix: [600], s: 'пенал духовка', r: [D({ sh: 1 }), { t: 'mw', mm: 382 }, { t: 'oven', mm: 595 }, W({ mm: 560 })] },
-  tv: { n: 'Пенал вітрина', g: 'tall', ...tall, lim: [400, 700], s: 'пенал вітрина', r: [{ t: 'glass', sh: 3 }, { t: 'glass', mm: 800, sh: 1 }] },
+  tf: { n: 'Пенал холодильник', g: 'tall', ...tall, lim: [600, 700], s: 'пенал хол', nb: 1, r: [D({ sh: 1 }), { t: 'cold', mm: 1064.5 }, { t: 'cold', mm: 782 }] },
+  tff: { n: 'Холодильник окремий', g: 'tall', ...tall, w: 666, pl: 0, legs: 0, nb: 1, lim: [666, 800], s: 'пенал хол окремий', r: [D({ n: 2, sh: 0 }), { t: 'fridge', mm: 2050 }] },
+  to: { n: 'Пенал духовка + СВЧ', g: 'tall', ...tall, fix: [600], s: 'пенал духовка', nb: 1, r: [D({ sh: 2 }), { t: 'mw', mm: 406 }, { t: 'oven', mm: 600 }, W({ mm: 400 })] },
+  tv: { n: 'Пенал вітрина', g: 'tall', ...tall, lim: [400, 700], s: 'пенал вітрина', r: [{ t: 'glass', sh: 4 }, D({ mm: 778 })] },
   u1l: { n: 'Верх 1 фасад, петлі зліва', g: 'up', ...up, w: 450, lim: [250, 600], s: '1ф', r: [D()] },
   u1r: { n: 'Верх 1 фасад, петлі справа', g: 'up', ...up, w: 450, lim: [250, 600], s: '1ф п', r: [D({ hg: 'R' })] },
   u2: { n: 'Верх 2 фасади', g: 'up', ...up, w: 800, lim: [500, 1200], s: '2ф', r: [D({ n: 2 })] },
   us2: { n: 'Сушка', g: 'up', ...up, fix: [600], s: 'сушка 2ф', r: [D({ n: 2 })] },
-  hood: { n: 'Витяжка', g: 'up', ...up, h: 720, d: 340, s: 'витяжка', free: 1, r: [D({ n: 2, sh: 0 }), { t: 'hood', mm: 60 }] },
+  hood: { n: 'Витяжка', g: 'up', ...up, s: 'витяжка', free: 1, r: [D({ n: 2, sh: 0 }), { t: 'hood', mm: 60 }] },
   ucor: { n: 'Верхній кутовий 700×700', g: 'up', ...up, w: 700, fix: [700], s: 'кут', cor: 1, ell: 700, r: [D()] },
   wd: { n: 'Шафа: штанга, 2 двері', g: 'ward', ...ward, lim: [500, 1200], r: [D({ mm: 400, n: 2, sh: 0 }), D({ n: 2, sh: 0, rod: 1 })] },
   wdr: { n: 'Шафа: штанга й шухляди', g: 'ward', ...ward, lim: [400, 1200], r: [D({ mm: 400, n: 2, sh: 0 }), D({ n: 2, sh: 0, rod: 1 }), W({ mm: 220 }), W({ mm: 220 }), W({ mm: 220 })] },
@@ -89,8 +90,11 @@ export function modCheck(room) {
       const o = all[b]; if (q.y + q.h <= o.y + .5 || o.y + o.h <= q.y + .5) continue;
       const v = Math.max(...F.flatMap(f => feet(lay.segs[o.i], o).map(g => overlap(f, g)))); if (v > 1) add('e', `${nm} налазить на «${o.name.toLowerCase()}» (${wname(o.i)}) на ${R(v)} мм`, q);
     }
+    const ob = evade(q.m) === 'no' ? [] : inside(room, q, lay).filter(o => !o.small && can(o.it) && !(o.b[1] < tech(q.K) && o.b[5] > 60)), L = ob.length && evade(q.m) === 'less' ? lesser(q, ob) : null, ids = new Set(ob.map(o => o.it.id));
+    if (L) add('w', `${nm}: через «${[...new Set(ob.map(o => itemName(o.it).toLowerCase()))].join('», «')}» корпус менший, ${R(L.w)}×${R(L.h)}, глибина ${R(q.d - L.bk)}`, q);
+    else ids.forEach(id => { const l = ob.filter(o => o.it.id === id), o = l[0], b = [0, 1, 2].map(i => Math.min(...l.map(o => o.b[i]))).concat([3, 4, 5].map(i => Math.max(...l.map(o => o.b[i])))); add('w', `${nm}: виріз під «${itemName(o.it).toLowerCase()}» ${R(Math.min(b[3] + GAP, q.x + q.w) - Math.max(b[0] - GAP, q.x))}×${R(Math.min(b[4] + GAP, q.y + q.h) - Math.max(b[1] - GAP, q.y))}, ${b[5] + GAP > q.d - 20 ? 'і фасад ріжеться' : 'фасад цілий'}`, q); });
     B.forEach(o => {
-      if (q.y + q.h <= o.y0 + (o.it.type === 'window' ? 5 : .5) || o.y1 <= q.y + .5) return; const v = Math.max(...F.map(f => overlap(f, o.q))); if (v <= 1) return;
+      if (ids.has(o.it.id) || q.y + q.h <= o.y0 + (o.it.type === 'window' ? 5 : .5) || o.y1 <= q.y + .5) return; const v = Math.max(...F.map(f => overlap(f, o.q))); if (v <= 1) return;
       const t = itemName(o.it).toLowerCase(); add(o.it.type === 'window' ? 'w' : 'e', o.cut ? `${nm} перекриває «${t}» на ${R(v)} мм` : `${nm} впирається в «${t}» на ${R(v)} мм`, q);
     });
   });
@@ -100,43 +104,102 @@ export function modCheck(room) {
   return out;
 }
 
-// ---------- з чого складається корпус: бокси в осях стіни, f — фасад (ховається), c — матеріал
+// ---------- перешкоди всередині корпуса: виступ, балка, радіатор, труба. Бокси в осях стіни модуля: [x0, y0, z0, x1, y1, z1]
+const OPEN = ['door', 'window', 'arch', 'niche', 'apron', 'plinth', 'top'];
+export function inside(room, q, lay = layout(room)) {
+  const out = [], s = lay.segs[q.i], far = q.K.ell ? Math.max(q.d, q.K.ell) : q.d;
+  room.walls.forEach((w, i) => w.items.forEach(it => {
+    if (OPEN.includes(it.type)) return; const r = itemBox(room, w, it); if (r.draft.includes('x')) return; const small = r.kind === 'path' || r.kind === 'point', put = (x0, y0, z0, x1, y1, z1) => {
+      if (i !== q.i) { const c = quad(lay.segs[i], x0, x1, z0, z1).map(p => toLocal(s, p)), X = c.map(p => p[0]), Z = c.map(p => p[1]); x0 = Math.min(...X); x1 = Math.max(...X); z0 = Math.min(...Z); z1 = Math.max(...Z); }
+      const v = [Math.min(x1, q.x + q.w) - Math.max(x0, q.x), Math.min(y1, q.y + q.h) - Math.max(y0, q.y), Math.min(z1, far) - Math.max(z0, q.K.bk || 0)]; if (v.every(a => a > 1)) out.push({ it, small, b: [x0, y0, z0, x1, y1, z1], v });
+    };
+    if (r.pts) r.pts.slice(1).forEach((p, j) => { const o = r.pts[j], e = r.d / 2, F = floorT(room); put(Math.min(p[0], o[0]) - e, Math.min(p[1], o[1]) - e - F, r.z, Math.max(p[0], o[0]) + e, Math.max(p[1], o[1]) + e - F, r.z + r.d); });
+    else if (r.kind === 'point') put(r.x, r.y, r.z, r.x + r.w, r.y + r.h, r.z + ({ cold: 60, hot: 60, sewer: 120, gas: 90 }[it.type] || 15)); else put(r.x, r.y, r.z, r.x + r.w, r.y + r.h, r.z + r.d);
+  }));
+  return out;
+}
+// що корпус може обійти: будівельне, труби, радіатор; техніку з моделлю — ні
+const EVADE = ['column', 'beam', 'pipe', 'run', 'radiator', 'meter', 'boiler', 'panel', 'other'], can = it => EVADE.includes(it.type) && !(it.type === 'other' && it.m);
+export const evadable = can;
+// перешкода мілка: фасад лишається цілим, а корпус її обходить
+const TECH = ['oven', 'mw', 'mach', 'cold', 'fridge', 'wash'], tech = K => K.r.some(r => TECH.includes(r.t)) && (K.tier === 'tall' ? 2060 : Infinity); // до якої висоти техніка: там різати не можна
+const shallow = (o, d, hard) => can(o.it) && o.r.kind === 'box' && o.r.z + o.r.d <= (hard && o.y0 < hard ? 60 : d - 150);
+const minus = (a, o) => {
+  if ([0, 1, 2].some(i => o[i] >= a[i + 3] - .01 || o[i + 3] <= a[i] + .01)) return [a]; const r = [], c = [...a];
+  for (const i of [1, 0, 2]) { if (o[i] > c[i]) { const t = [...c]; t[i + 3] = o[i]; r.push(t); c[i] = o[i]; } if (o[i + 3] < c[i + 3]) { const t = [...c]; t[i] = o[i + 3]; r.push(t); c[i + 3] = o[i + 3]; } } return r;
+};
+const GAP = 10;
+// що робить модуль із перешкодою: cut — виріз у корпусі, less — менший корпус, no — нічого
+export const evade = m => m.ev || 'cut';
+// менший корпус: балка згори опускає верх, глибокий виступ скраю звужує, решта відсуває корпус від стіни. null — не виходить
+export function lesser(q, ob) {
+  let x = q.x, x1 = q.x + q.w, h = q.h, bk = q.K.bk || 0;
+  ob.filter(o => !o.small && can(o.it)).forEach(({ b }) => {
+    if (b[1] > q.y + q.h * .5 && b[4] >= q.y + q.h - 30) h = Math.min(h, b[1] - GAP - q.y);
+    else if (b[5] + GAP <= q.d - 130) bk = Math.max(bk, b[5] + GAP);
+    else if (b[0] - q.x < q.x + q.w - b[3]) x = Math.max(x, b[3] + GAP); else x1 = Math.min(x1, b[0] - GAP);
+  });
+  return h < 200 || x1 - x < 150 || q.K.cor && x1 - x < q.w ? null : { x: Math.ceil(x), w: Math.floor(x1) - Math.ceil(x), h: Math.floor(h), bk };
+}
+// решітка замість глухого фасаду: рейки 40 мм через 20
+const grille = P => P.splice(0, P.length, ...P.flatMap(p => { if (p.c !== 'front') return [p]; const [x0, y0, z0, x1, y1, z1] = p.b, n = Math.floor((y1 - y0 - 40) / 60), k = n > 1 ? (y1 - y0 - 40) / n : 0, e = Math.min(40, (x1 - x0) / 4); return !k ? [p] : [{ ...p, b: [x0, y0, z0, x0 + e, y1, z1] }, { ...p, b: [x1 - e, y0, z0, x1, y1, z1] }, ...Array.from({ length: n + 1 }, (_, i) => ({ ...p, b: [x0 + e, y0 + i * k, z0, x1 - e, y0 + i * k + 40, z1] }))]; }));
+export function build(room, q, lay) {
+  const ob = inside(room, q, lay), ev = evade(q.m), L = ev === 'less' && lesser(q, ob), P = parts(L ? { ...q, ...L } : q); if (ev !== 'no' && q.m.gr) grille(P); if (ev === 'no' || !ob.length) return P;
+  const cut = ob.filter(o => o.small || can(o.it)).map(o => o.b.map((v, i) => v + (i < 3 ? -1 : 1) * (o.small ? 5 : GAP)));
+  return P.flatMap(p => cut.reduce((l, o) => l.flatMap(b => minus(b, o)), [p.b]).map(b => ({ ...p, b })));
+}
+
+// ---------- з чого складається корпус, як у базі: бокси в осях стіни, f — фасад (ховається), c — матеріал
 export function parts(q) {
   const { K } = q, out = [], x0 = q.x, x1 = q.x + q.w, y1 = q.y + q.h, side = q.m?.side || 'L', add = (c, a, f) => { if (a[3] - a[0] > .5 && a[4] - a[1] > .5 && a[5] - a[2] > .5) out.push({ c, b: a, f: !!f }); };
-  const pl = Math.min(K.pl || 0, q.h / 3), yb = q.y + pl, open = K.r.every(r => r.t === 'open'), zc = open ? q.d : q.d - FR, zf = q.d - T;
-  if (K.ell) { // Г-подібний верхній: два крила й фасади на внутрішньому розі
-    const L = side === 'L', E = K.ell, a = L ? x0 : x1 - q.d, b = L ? x0 + q.d : x1;
-    for (const y of [yb, y1 - T, (yb + y1) / 2]) { add('body', [x0, y, 0, x1, y + T, q.d - FR]); add('body', [L ? x0 : x1 - q.d + FR, y, q.d - FR, L ? x0 + q.d - FR : x1, y + T, E]); }
-    add('body', [L ? x1 - T : x0, yb, 0, L ? x1 : x0 + T, y1, q.d - FR]); add('body', [a + (L ? 0 : FR), yb, E - T, b - (L ? FR : 0), y1, E]); add('back', [x0, yb, 0, x1, y1, 4]); add('back', [L ? x0 : x1 - 4, yb, 0, L ? x0 + 4 : x1, y1, E]);
-    add('front', [L ? x0 + q.d : x0 + 2, yb + 2, zf, L ? x1 - 2 : x1 - q.d, y1 - 2, q.d], 1); add('front', [L ? x0 + q.d - T : x1 - q.d, yb + 2, q.d + 2, L ? x0 + q.d : x1 - q.d + T, y1 - 2, E - 2], 1);
-    return out;
+  const pl = Math.min(K.pl || 0, q.h / 3), yb = q.y + pl, open = K.r.every(r => r.t === 'open'), up = K.tier === 'up', zc = open ? q.d : q.d - (up ? 18 : 20), zf = q.d - T, zb = (q.bk ?? K.bk ?? 0) + 3, legs = (a, b) => [a + 20, b - 60].forEach(x => [zb + 20, zc - 142].forEach(z => add('dark', [x, q.y, z, x + 40, yb, z + 40])));
+  const plinth = (a, b) => add('plinth', [a, q.y, q.d - 92, b, yb - 2, q.d - 77], 1);
+  if (K.ell) { // Г-подібний верхній 700×700: дно й верх буквою Г, два фасади на внутрішньому розі
+    const L = side === 'L', E = K.ell, w = q.d - 18, X = (a, b) => L ? [x0 + x1 - b, x0 + x1 - a] : [a, b], put = (c, a, b, ya, yy, za, z, f) => { const [p, r] = X(a, b); add(c, [p, ya, za, r, yy, z], f); }, a = x1 - q.d;
+    for (const [y, t] of [[yb, 18], [y1 - 18, 18], [(yb + y1) / 2 - 9, 18]]) { put('body', x0, x1, y, y + t, 20, w); put('body', a + 18, x1, y, y + t, w, E); }
+    put('body', x0, x0 + 18, yb + 18, y1 - 18, 0, w); put('body', a + 18, x1, yb + 18, y1 - 18, E - 18, E); put('body', x1 - 38, x1 - 20, yb + 18, y1 - 18, 20, E - 18); put('back', x0 + 8, x1 - 28, yb + 8, y1 - 2, 16.8, 19.8);
+    put('front', x0 + 1.5, a - 3 + 18, yb, y1 - 2, w, q.d, 1); put('front', a, a + 18, yb, y1 - 2, q.d + 3, E - 1.5, 1); return out;
   }
-  const one = K.r.length === 1 && K.r[0].t, mach = one === 'mach', solo = K.free && one === 'oven';
-  if (pl) add('plinth', [x0, q.y, 40, x1, yb, Math.max(60, q.d - 70)]);
-  if (mach || solo) add('steel', [x0 + 3, yb, 20, x1 - 3, y1, zc]);
-  else { add('body', [x0, yb, 0, x0 + T, y1, zc]); add('body', [x1 - T, yb, 0, x1, y1, zc]); add('body', [x0 + T, yb, 0, x1 - T, yb + T, zc]); add('body', [x0 + T, y1 - T, 0, x1 - T, y1, zc]); add('back', [x0 + T, yb + T, 0, x1 - T, y1 - T, 4]); }
+  const one = K.r.length === 1 && K.r[0].t, mach = one === 'mach', solo = K.free && one === 'oven', hang = up && !open;
+  // кутовий нижній: корпус 960, далі 103 мм до стіни; фасад, планка і глуха фальшпанель
+  const cor = K.cor ? Math.max(400, q.w - 103) : 0, bx0 = cor && side === 'L' ? x1 - cor : x0, bx1 = cor && side === 'R' ? x0 + cor : x1;
+  if (pl) { if (K.legs && !solo) { legs(bx0, bx1); if (cor) { const l = side === 'L' ? x0 : x1 - TOP_D; add('plinth', side === 'L' ? [l + TOP_D - 85, q.y, q.d - 92, x1, yb - 2, q.d - 77] : [x0, q.y, q.d - 92, l + 85, yb - 2, q.d - 77], 1); } else plinth(x0, x1); } else add('plinth', [x0, q.y, 40, x1, yb, q.d - 70]); }
+  const wood = !(mach || solo), full = K.r.some(r => r.t === 'fridge');
+  if (!wood) add('steel', [x0 + 3, yb, 20, x1 - 3, y1 - 3, zc]);
+  else if (hang) { add('body', [x0, yb + T, 20, x0 + T, y1, zc]); add('body', [x1 - T, yb + T, 20, x1, y1, zc]); add('body', [x0 + T, y1 - T, 20, x1 - T, y1, zc]); add('body', [x0, yb, 0, x1, yb + T, zc - 25]); add('back', [x0 + 12, yb + 10, 17, x1 - 13, y1 - 1, 20]); }
+  else {
+    for (const x of [bx0, bx1 - T]) add('body', [x, full ? yb : yb + T, zb, x + T, y1, zc]); if (!full) add('body', [bx0, yb, zb, bx1, yb + T, zc]);
+    // нижні зверху відкриті: дві царги; мийка без задньої стінки й царг, царга ззаду внизу
+    if (K.on === 'sink') add('body', [bx0 + T, yb + T, zb, bx1 - T, yb + T + 100, zb + T]);
+    else if (K.g === 'low' && K.top) { if (!K.nb) add('body', [bx0 + T, y1 - T, zc - 100, bx1 - T, y1, zc]); if (!K.nb && !cor) add('body', [bx0 + T, y1 - T, zb, bx1 - T, y1, zb + 100]); }
+    else add('body', [bx0 + T, y1 - T, zb, bx1 - T, y1, zc]);
+    if (!K.nb) add(cor ? 'body' : 'back', [bx0 + 1.5, yb + 1.5, zb - 3, bx1 - 1.5, y1 - 1.5, zb]);
+  }
   // висоти рядків: задані, решта порівну; якщо не влазить, стискаємо все
-  const H = y1 - yb, mm = K.r.reduce((s, r) => s + (r.mm || 0), 0), fr = K.r.filter(r => !r.mm).length, k = mm > H * (fr ? .8 : 1) ? H * (fr ? .8 : 1) / mm : 1, rest = fr ? (H - mm * k) / fr : 0;
-  // глуха частина кутового закрита сусіднім рядом
-  let fx0 = x0, fx1 = x1; if (K.cor) { if (side === 'L') fx0 = x0 + Math.min(COR_OFF, q.w * .7); else fx1 = x1 - Math.min(COR_OFF, q.w * .7); add('back', [side === 'L' ? x0 : fx1, yb, zf, side === 'L' ? fx0 : x1, y1, q.d]); }
+  const H = y1 - yb, mm = K.r.reduce((s, r) => s + (r.mm || 0), 0), fr = K.r.filter(r => !r.mm).length, k = mm > H * (fr ? .88 : 1) ? H * (fr ? .88 : 1) / mm : 1, rest = fr ? (H - mm * k) / fr : 0;
+  let fx0 = bx0, fx1 = bx1;
+  if (cor) { const R_ = side === 'R', dw = Math.min(448.5, cor * .47), X = (a, b) => R_ ? [x0 + a, x0 + b] : [x1 - b, x1 - a], put = (c, a, b, za, zz, f) => { const [p, r] = X(a, b); add(c, [p, yb, za, r, y1 - 3, zz], f); }; if (R_) fx1 = x0 + dw; else fx0 = x1 - dw; put('front', dw + 1.5, dw + 67.5, zf, q.d, 1); put('body', dw + 67.5, cor, zf, q.d); put('front', dw + 19.5, dw + 37.5, q.d, q.d + 62, 1); }
   let y = y1;
   K.r.forEach((r, i) => {
-    const h = r.mm ? r.mm * k : rest, a = y - h, b = y, g = 1.5; y = a; if (i < K.r.length - 1 && !mach && !solo) add('body', [x0 + T, a - T / 2, 4, x1 - T, a + T / 2, zc]);
-    const shelf = (n, xa = x0 + T, xb = x1 - T) => { for (let s = 1; s <= n; s++) { const yy = a + h * s / (n + 1); add('body', [xa, yy - T / 2, 4, xb, yy + T / 2, zc - 20]); } };
-    const rod = (xa, xb) => add('steel', [xa, b - 90, zc / 2 - 12, xb, b - 66, zc / 2 + 12]);
-    const knob = (xa, ya, xb, yb2) => add('handle', [xa, ya, q.d, xb, yb2, q.d + 22], 1);
-    const face = (c, xa = fx0, xb = fx1) => add(c, [xa + g, a + g, zf, xb - g, b - g, q.d], 1);
+    const h = r.mm ? r.mm * k : rest, a = y - h, b = y, nx = K.r[i + 1]; y = a;
+    if (nx && wood && !(r.t === 'draw' && nx.t === 'draw') && !(r.t === 'cold' && nx.t === 'cold')) add('body', r.t === 'mw' ? [x0 + T, a, zb, x1 - T, a + T, zc] : [bx0 + T, a - T, zb, bx1 - T, a, zc]);
+    const z0 = hang ? 20 : zb, shelf = (n, xa = bx0 + T, xb = bx1 - T, c = 'body') => { for (let s = 1; s <= n; s++) { const yy = a + h * s / (n + 1); add(c, [xa + .5, yy - (c === 'body' ? 9 : 3), z0, xb - .5, yy + (c === 'body' ? 9 : 3), zc - 5]); } };
+    const rod = (xa, xb) => add('steel', [xa, b - 90, (z0 + zc) / 2 - 12, xb, b - 66, (z0 + zc) / 2 + 12]), last = y1 - (hang ? 2 : 3);
+    const face = (c, xa = fx0, xb = fx1) => add(c, [xa + 1.5, a, zf, xb - 1.5, Math.min(b - 3, last), q.d], 1);
     if (r.t === 'door' || r.t === 'mirror' || r.t === 'glass') {
-      const n = r.n || 1, sw = (fx1 - fx0) / n, c = r.t === 'door' ? 'front' : r.t, hi = K.tier === 'up', m = Math.min(h * .35, 160);
-      shelf(h < 350 ? 0 : r.sh || 0); if (r.rod) rod(x0 + T, x1 - T);
-      for (let j = 0; j < n; j++) { const xa = fx0 + sw * j, xb = xa + sw, hL = n > 1 ? j % 2 === 0 : K.cor ? side === 'R' : (r.hg || 'L') === 'L', hx = hL ? xb - 45 : xa + 33; face(c, xa, xb); const yh = K.tier === 'low' || b - a > 1500 && a > 900 ? b - 40 - m : hi || a > 1100 ? a + 40 : b - 40 - m; knob(hx, yh, hx + 12, yh + m); }
-    } else if (r.t === 'draw') { face('front'); add('body', [x0 + T + 13, a + 25, 40, x1 - T - 13, a + Math.min(h - 30, 190), zc - 2]); const c = (fx0 + fx1) / 2, l = Math.min(160, (fx1 - fx0) / 4); knob(c - l / 2, b - 50, c + l / 2, b - 38); }
+      const n = r.n || 1, sw = (fx1 - fx0) / n, c = r.t === 'door' ? 'front' : r.t; shelf(h < 350 ? 0 : r.sh || 0, undefined, undefined, c === 'glass' ? 'glass' : 'body'); if (r.rod) rod(x0 + T, x1 - T);
+      for (let j = 0; j < n; j++) { const xa = fx0 + sw * j, xb = xa + sw; face(c, xa, xb); if (c === 'glass') { const t = Math.min(b - 3, last), z = [zf - .5, q.d + .5]; add('dark', [xa + 1.5, a, z[0], xa + 19, t, z[1]], 1); add('dark', [xb - 19, a, z[0], xb - 1.5, t, z[1]], 1); add('dark', [xa + 19, a, z[0], xb - 19, a + 18, z[1]], 1); add('dark', [xa + 19, t - 18, z[0], xb - 19, t, z[1]], 1); } }
+    } else if (r.t === 'draw') { face('front'); const t = Math.min(h - 45, h < 220 ? 84 : 200), zd = Math.max(zb + 18, zc - 502); add('body', [fx0 + 37, a + 25, zd + 18, fx1 - 37, a + 43, zc - 12]); add('body', [fx0 + 37, a + 43, zd, fx1 - 37, a + 25 + t, zd + 18]); add('white', [fx0 + 20, a + 20, zd, fx0 + 37, a + 20 + t, zc - 12]); add('white', [fx1 - 37, a + 20, zd, fx1 - 20, a + 20 + t, zc - 12]); }
     else if (r.t === 'open') shelf(r.sh);
-    else if (r.t === 'slide') { const n = Math.max(2, Math.ceil(q.w / 1000)), mid = R(n / 2), xm = x0 + q.w * mid / n; add('body', [xm - T / 2, yb + T, 4, xm + T / 2, y1 - T, zc - 90]); shelf(r.sh, xm + T / 2); rod(x0 + T, xm); for (let j = 0; j < n; j++) { const z = j % 2 ? q.d - 70 : q.d - 30; add(j % 2 ? 'mirror' : 'front', [x0 + q.w * j / n - (j ? 12 : 0), yb + 10, z, x0 + q.w * (j + 1) / n + 12 * (j < n - 1), y1 - 10, z + 28], 1); } }
-    else if (r.t === 'oven' || r.t === 'mw') { add('steel', [fx0 + 3, a + 3, 60, fx1 - 3, b - 3, q.d]); add('dark', [fx0 + 40, a + 40, q.d, fx1 - 40, b - Math.min(130, h * .3), q.d + 3]); add('handle', [fx0 + 60, b - Math.min(110, h * .27), q.d, fx1 - 60, b - Math.min(95, h * .2), q.d + 35]); }
-    else if (r.t === 'mach') { face('front'); knob((x0 + x1) / 2 - 80, b - 50, (x0 + x1) / 2 + 80, b - 38); }
+    else if (r.t === 'slide') { const n = Math.max(2, Math.ceil(q.w / 1000)), mid = R(n / 2), xm = x0 + q.w * mid / n; add('body', [xm - T / 2, yb + T, zb, xm + T / 2, y1 - T, zc - 90]); shelf(r.sh, xm + T / 2); rod(x0 + T, xm); for (let j = 0; j < n; j++) { const z = j % 2 ? q.d - 70 : q.d - 30; add(j % 2 ? 'mirror' : 'front', [x0 + q.w * j / n - (j ? 12 : 0), yb + 10, z, x0 + q.w * (j + 1) / n + 12 * (j < n - 1), y1 - 10, z + 28], 1); } }
+    else if (r.t === 'cold') { face('front'); add('steel', [x0 + 30, a + (nx ? 0 : 37), zb + 3, x1 - 30, b - (i && K.r[i - 1].t === 'cold' ? 0 : 22), zc]); }
+    else if (r.t === 'oven' || r.t === 'mw') {
+      const ov = r.t === 'oven', lo = ov ? a + (K.g === 'low' && !solo ? -3 : 0) : a + T, hi = b - (ov && K.g === 'tall' ? 6 : 3), H2 = hi - lo; add('steel', [x0 + (ov ? 20 : 30), lo + 2, ov ? 60 : Math.max(zb, zc - 270), x1 - (ov ? 20 : 30), hi - 2, zc]); add('steel', [x0 + 2, lo, zc, x1 - 2, hi, q.d]);
+      if (ov) { add('dark', [x0 + 6, lo + 6, q.d, x1 - 6, hi - H2 * .19, q.d + 3]); add('dark', [x0 + q.w * .33, hi - H2 * .13, q.d, x1 - q.w * .33, hi - H2 * .06, q.d + 2]); add('steel', [x0 + 45, hi - H2 * .245, q.d + 32, x1 - 45, hi - H2 * .21, q.d + 48]); for (const x of [x0 + 45, x1 - 65]) add('steel', [x, hi - H2 * .245, q.d + 3, x + 20, hi - H2 * .21, q.d + 32]); }
+      else { add('dark', [x0 + 20, lo + 20, q.d, x1 - 130, hi - 20, q.d + 3]); add('dark', [x1 - 105, lo + H2 * .6, q.d, x1 - 25, hi - 30, q.d + 2]); }
+    } else if (r.t === 'mach') face('front');
     else if (r.t === 'hood') add('steel', [x0 + 20, a, 20, x1 - 20, b - 4, q.d + 30]);
-    else if (r.t === 'fridge') { const c = a + h * .35; add('steel', [x0 + 25, a + 5, 30, x1 - 25, c - 3, q.d + 40]); add('steel', [x0 + 25, c + 3, 30, x1 - 25, b - 25, q.d + 40]); add('handle', [x1 - 80, c - 350, q.d + 40, x1 - 66, c - 60, q.d + 70]); add('handle', [x1 - 80, c + 60, q.d + 40, x1 - 66, c + 420, q.d + 70]); }
+    else if (r.t === 'fridge') { const c = a + Math.min(h, 2030) * .36, t = a + Math.min(h, 2030), m = (x0 + x1) / 2, w = Math.min(300, q.w / 2 - 22), z = Math.max(q.d + 164, 700); add('steel', [m - w, a + 5, 42, m + w, t, z - 60]); add('steel', [m - w, a + 40, z - 56, m + w, c - 4, z]); add('steel', [m - w, c + 4, z - 56, m + w, t, z]); add('dark', [m - w + 30, c - 40, z, m - w + 210, c - 22, z + 14]); add('dark', [m - w + 30, c + 22, z, m - w + 210, c + 40, z + 14]); add('body', [x0 + T, a, zb, x1 - T, a + 100, zb + T]); }
     else if (r.t === 'wash') { const c = (x0 + x1) / 2, w = Math.min(600, q.w - 40), t = Math.min(a + 850, b - 20); add('white', [c - w / 2, a + 10, 30, c + w / 2, t, q.d - 20]); add('dark', [c - 170, a + 250, q.d - 20, c + 170, a + 590, q.d - 8]); add('steel', [c - w / 2 + 20, t - 110, q.d - 20, c + w / 2 - 20, t - 25, q.d - 14]); }
   });
   if (K.on === 'bowl') { add('top', [x0, y1, 0, x1, y1 + 20, q.d + 5]); const c = (x0 + x1) / 2, w = Math.min(520, q.w - 60) / 2; add('white', [c - w, y1 + 20, 60, c + w, y1 + 130, q.d - 30]); add('steel', [c - 15, y1 + 130, 75, c + 15, y1 + 290, 105]); add('steel', [c - 12, y1 + 266, 105, c + 12, y1 + 290, 215]); }
@@ -160,30 +223,57 @@ export function counters(room) {
 }
 
 // ---------- вільні місця й автоматична розстановка
-export function spans(room, i, y0, y1, d, { self = false, min = 1, taken = [] } = {}) {
+export function spans(room, i, y0, y1, d, { self = false, min = 1, taken = [], hard = false } = {}) {
   const lay = layout(room), s = lay.segs[i], L = s.L, busy = [], strip = quad(s, 0, L, 1, d), B = blocks(room, lay);
   const put = (q, pad = 0) => { if (overlap(strip, q) <= 1) return; const x = q.map(p => toLocal(s, p)).map(p => p[0]); busy.push([Math.min(...x) - pad, Math.max(...x) + pad]); };
-  B.forEach(o => { if (o.y1 > y0 + 1 && o.y0 < y1 - (o.it.type === 'window' ? 5 : 1)) put(o.q); });
+  B.forEach(o => { if (!(o.i === i && shallow(o, d, hard)) && o.y1 > y0 + 1 && o.y0 < y1 - (o.it.type === 'window' ? 5 : 1)) put(o.q); });
   mods(room).forEach(q => { if ((q.i === i && !self) || q.y + q.h <= y0 + 1 || q.y >= y1 - 1) return; feet(lay.segs[q.i], q).forEach(f => put(f, q.i === i ? 0 : q.K.ell ? 0 : q.K.cor ? COR_OFF - q.d : q.K.tier === 'low' ? Math.max(0, TOP_D - q.d) : 20)); });
   taken.forEach(q => put(q, 1));
   let free = [[0, L]];
   busy.forEach(([a, b]) => { free = free.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(z => z[1] - z[0] > .5)); });
-  return free.map(([a, b]) => [Math.ceil(a - .01), Math.floor(b + .01)]).filter(z => z[1] - z[0] >= min);
+  return free.map(([a, b]) => [Math.ceil(a - .01) + 0, Math.floor(b + .01)]).filter(z => z[1] - z[0] >= min);
 }
 export function newMod(room, w, k, o = {}) {
   const K = KINDS[k], m = { id: uid(), k, x: 0, y: K.y, w: K.w, h: K.h, d: K.d, ...o }; if (K.cor && !m.side) m.side = 'L';
   const C = ceilAt(room, w, 0, wlen(w)); if (K.full) m.h = Math.min(2750, Math.floor(C - 20)); else if (m.y + m.h > C - 10 && K.tier !== 'low') m.h = Math.max(300, Math.floor(C - 20 - m.y));
   return m;
 }
-// новий модуль стає у перше вільне місце; якщо місце вужче, підлаштовує ширину в дозволених межах
+// новий модуль стає у перше вільне місце; якщо місце вужче, підлаштовує ширину в дозволених межах. Немає місця — null, зверху на інший не ставить
 export function addMod(room, i, k) {
-  const w = room.walls[i], K = KINDS[k], m = newMod(room, w, k), L = wlen(w), free = spans(room, i, m.y, m.y + m.h, m.d, { self: true });
-  if (K.cor) { const l = free.find(f => f[0] < 1 && f[1] >= m.w), r = free.find(f => f[1] > L - 1 && f[1] - f[0] >= m.w), n = room.walls.length, has = d => room.closed || (i + d >= 0 && i + d < n); m.side = r && has(1) && !(l && has(-1) && !has(1)) ? 'R' : 'L'; m.x = m.side === 'R' ? Math.floor(L - m.w) : 0; }
-  else {
-    const f = free.find(f => f[1] - f[0] >= m.w), g = !f && K.lim && free.filter(f => f[1] - f[0] >= K.lim[0]).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
-    if (f) m.x = f[0]; else if (g) { m.x = g[0]; m.w = g[1] - g[0]; } else m.x = Math.max(0, R((L - m.w) / 2));
-  }
+  const w = room.walls[i], K = KINDS[k], m = newMod(room, w, k), L = wlen(w), free = spans(room, i, m.y, m.y + m.h, m.d, { self: true, hard: tech(K) });
+  if (K.cor) { const l = free.find(f => f[0] < 1 && f[1] >= m.w), r = free.find(f => f[1] > L - 1 && f[1] - f[0] >= m.w), n = room.walls.length, has = d => room.closed || (i + d >= 0 && i + d < n); if (!l && !r) return null; m.side = r && (!l || has(1) && !has(-1)) ? 'R' : 'L'; if (l && r && has(1) && has(-1)) m.side = 'L'; m.x = m.side === 'R' ? Math.floor(L - m.w) : 0; }
+  else if (!fit(m, K, free)) return null;
   (w.mods ||= []).push(m); return m;
+}
+function fit(m, K, free) {
+  const f = free.find(f => f[1] - f[0] >= m.w); if (f) { m.x = f[0]; return true; }
+  const room = Math.max(0, ...free.map(f => f[1] - f[0])), g = free.find(f => f[1] - f[0] === room), fw = K.fix?.filter(v => v <= room).pop(); if (!g) return false;
+  if (fw) m.w = fw; else if (!K.fix && room >= (K.lim ? K.lim[0] : 150)) m.w = room; else return false; m.x = g[0]; return true;
+}
+const hits = (a, b) => a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+// модулі тієї ж стіни, що сидять один в одному
+export const clash = (room, q) => mods(room).filter(o => o.i === q.i && o.m !== q.m && hits(q, o));
+// кого на стіні може замінити новий модуль: ті, що стоять на тій самій висоті
+export function rivals(room, i, k) { const m = newMod(room, room.walls[i], k); return mods(room).filter(o => o.i === i && o.y < m.y + m.h - 1 && m.y < o.y + o.h - 1).sort((a, b) => a.x - b.x); }
+// замінити модуль іншим: місце й ширина ті самі, якщо тип дозволяє. Повертає { m } або { need, has }: скільки треба й скільки є
+export function swapMod(room, old, k) {
+  const w = room.walls.find(z => z.mods?.includes(old)), i = room.walls.indexOf(w), was = w.mods, K = KINDS[k], o = box(old), m = newMod(room, w, k); if (K.g === o.K.g && K.tier === o.K.tier && !K.cor && !o.K.cor && !K.on === !o.K.on) Object.assign(m, { y: o.y, h: o.h, d: o.d });
+  w.mods = was.filter(z => { if (z === old) return false; const b = box(z); return !hits({ ...o, y: m.y, h: m.h }, b) || hits(o, b) && b.K.tier !== o.K.tier; });
+  if (K.cor) { const c = addMod(room, i, k); if (c) return { m: c }; w.mods = was; return { need: m.w, has: 0 }; }
+  const c = o.x + o.w / 2, f = spans(room, i, m.y, m.y + m.h, m.d, { self: true, hard: tech(K) }).find(z => z[0] <= c && z[1] >= c), has = f ? f[1] - f[0] : 0, want = K.fix ? K.fix.filter(v => v <= Math.max(has, 0)).sort((a, b) => Math.abs(a - o.w) - Math.abs(b - o.w))[0] : Math.min(has, K.lim ? Math.max(K.lim[0], Math.min(K.lim[1], o.w)) : o.w), least = K.fix ? K.fix[0] : K.lim ? K.lim[0] : 150;
+  if (!want || want < least) { w.mods = was; return { need: least, has }; }
+  m.w = want; m.x = Math.max(f[0], Math.min(o.x, f[1] - want)); if (old.ev) m.ev = old.ev; if (old.gr) m.gr = old.gr; w.mods.push(m); return { m };
+}
+export function toFree(room, m) {
+  const q = mods(room).find(z => z.m === m), w = room.walls[q.i], was = w.mods; w.mods = was.filter(z => z !== m); const f = spans(room, q.i, q.y, q.y + q.h, q.d, { self: true, hard: tech(q.K) }).filter(z => z[1] - z[0] >= q.w).sort((a, b) => Math.abs(a[0] - q.x) - Math.abs(b[0] - q.x))[0]; w.mods = was;
+  if (!f || q.K.cor) return false; m.x = Math.max(f[0], Math.min(q.x, f[1] - q.w)); return true;
+}
+// після перетягування: якщо модуль упав на сусіда, міняються місцями, інакше вертається, звідки взяли. true — щось змінено
+export function settle(room, i, m, x0) {
+  const w = room.walls[i], all = () => mods(room), me = () => all().find(q => q.m === m), q = me(), on = clash(room, q); if (!on.length) return '';
+  const o = on.sort((a, b) => Math.abs(a.x + a.w / 2 - q.x - q.w / 2) - Math.abs(b.x + b.w / 2 - q.x - q.w / 2))[0];
+  if (!o.K.cor && !q.K.cor && o.m.x !== undefined) { const a = Math.min(x0, o.x), b = Math.max(x0 + q.w, o.x + o.w), ox = o.m.x; if (x0 < o.x) { o.m.x = a; m.x = b - q.w; } else { m.x = a; o.m.x = b - o.w; } if (!clash(room, me()).length && !clash(room, all().find(z => z.m === o.m)).length) return 'swap'; o.m.x = ox; }
+  m.x = x0; return 'back';
 }
 // у проміжок a…b: обов'язкові модулі стоять біля своїх місць, решту довжини ділять звичайні
 function run(a, b, must, fill, min) {
@@ -199,6 +289,47 @@ const FILL = {
   up: { max: 900, k: w => w < 500 ? 'u1l' : 'u2' },
   ward: { max: 1000, k: (w, c) => w < 300 ? 'wop' : w <= 500 ? 'wsh' : c % 2 ? 'wdr' : 'wd' },
 };
+const ZONE = 300;
+// заповнити робочу зону [a, b] звичайними модулями; pm — з якого боку поставити посудомийку: -1 ліворуч, 1 праворуч
+function zone(a, b, pm, c = 0, big = 600) {
+  const len = b - a, out = []; if (len < 150) return out;
+  const p = pm && [600, 450].find(w => w <= big && (len === w || len - w >= 150)); if (p) return [{ k: 'pm', x: pm < 0 ? a : b - p, w: p }, ...(pm < 0 ? zone(a + p, b, 0, c) : zone(a, b - p, 0, c))];
+  const n = Math.ceil(len / 900), one = n > 1 ? Math.floor(len / n / 50) * 50 : len; for (let j = 0; j < n; j++) { const w = j === n - 1 ? len - one * j : one; out.push({ k: FILL.low.k(w, c + j), x: a + one * j, w }); } return out;
+}
+// Перебір місць через 50 мм. Тверді правила: порядок, 300 між холодильником і мийкою, 300 між мийкою і варильною. Далі найменша «ціна»: вода, газ, зона за варильною
+function kitchenRow(room, idx, free, C) {
+  const first = idx.filter(i => !C[i]?.start), order = []; (first.length ? first : idx.slice(0, 1)).forEach(i => { do { order.push(i); i = (i + 1) % room.walls.length; } while (C[i]?.start && !order.includes(i)); });
+  let o = 0; const S = order.flatMap(i => free.get(i).map(f => { const z = { i, a: f[0], b: f[1], o, cl: C[i]?.start && f[0] === COR_OFF, cr: C[i]?.end && f[1] >= wlen(room.walls[i]) - COR_W - 1 }; o += f[1] - f[0] + 1000; return z; })); if (!S.length) return [];
+  const F = 600, near = (i, ...t) => t.map(k => spot(room, i, k)).find(v => v !== null) ?? null, V = (z, x) => z.o + x - z.a, tall = S.map(z => spans(room, z.i, 0, newMod(room, room.walls[z.i], 'tf').h, 597, { self: true, hard: 2060 })), solid = S.map(z => spans(room, z.i, 0, BASE_H, 597, { self: true, hard: Infinity })), fits = (j, x, w) => solid[j].some(g => g[0] <= x + 1 && g[1] >= x + w - 1), wall = order.map(i => [i, near(i, 'sewer', 'cold', 'hot'), near(i, 'gas', 'vent')]), water = wall.some(w => w[1] !== null), fire = wall.some(w => w[2] !== null);
+  const win = S.map(z => room.walls[z.i].items.filter(it => it.type === 'window').map(it => itemBox(room, room.walls[z.i], it)).filter(r => !r.draft.includes('x')));
+  const all = S.flatMap((z, j) => { const L = z.b - z.a, [, at, g] = wall.find(w => w[0] === z.i), X = new Set([z.b - F]); if (L < F) return []; for (let x = z.a; x <= z.b - F; x += 50) X.add(x); [at, g].forEach(v => { if (v !== null) X.add(Math.max(z.a, Math.min(z.b - F, R(v - F / 2)))); });
+    return [...X].map(x => ({ j, z, x, v: V(z, x), sink: (!water ? 0 : at === null ? 6000 : Math.abs(x + F / 2 - at) * 3) + (fits(j, x, F) ? 0 : 500), bad: !fits(j, x, F), hob: (!fire ? 0 : g === null ? 3000 : Math.abs(x + F / 2 - g) * 2) + (win[j].some(r => r.x < x + F - 20 && r.x + r.w > x + 20) ? 800 : 0) })); });
+  const ok = v => v === 0 || v >= 150, ends = S.flatMap((z, j) => z.b - z.a < F ? [] : [-1, 1].map(s => ({ j, z, s, x: s < 0 ? z.a : z.b - F })).filter(e => !(e.s < 0 ? z.cl : z.cr) && tall[j].some(g => g[0] <= e.x + 1 && g[1] >= e.x + F - 1)));
+  let best = { c: Infinity };
+  for (const dir of [1, -1]) {
+    // dir = 1 — зліва направо; відстань рахуємо в напрямку ходу
+    const edge = (q, d) => d > 0 ? q.z.b - q.x - F : q.x - q.z.a, dist = (p, q) => dir * (q.v - p.v) - F, soft = (q, d) => d > 0 ? q.z.cr : q.z.cl;
+    for (const fr of [null, ...ends.filter(e => e.s === -dir)]) {
+      const c0 = (dir < 0 ? 40 : 0) + (fr ? 300 * (dir > 0 ? fr.j : S.length - 1 - fr.j) : 7000), fv = fr && { ...fr, v: V(fr.z, fr.x) };
+      for (const sk of all) {
+        const g1 = fv && dist(fv, sk), same = fv && fv.j === sk.j; if (fv && g1 < (same ? ZONE : 0) || !same && !ok(edge(sk, -dir))) continue;
+        const c1 = c0 + sk.sink + Math.max(0, same ? g1 - ZONE : edge(sk, -dir)) * .5; if (c1 >= best.c) continue;
+        for (const hb of [null, ...all]) {
+          if (!hb) { const c = c1 + 20000; if (c < best.c && ok(edge(sk, dir))) best = { c, fr, sk, hb, dir }; continue; }
+          if (hb.bad) continue; const g2 = dist(sk, hb), here = hb.j === sk.j, r = edge(hb, dir); if (g2 < (here ? ZONE : 0) || !ok(r) || !here && (!ok(edge(sk, dir)) || !ok(edge(hb, -dir)))) continue;
+          const c = c1 + hb.hob + (soft(hb, dir) ? 0 : Math.max(0, ZONE - r) * 20) + (soft(hb, dir) ? Math.max(0, ZONE + 50 - r) * 5 : 0) + (!here && soft(hb, -dir) ? Math.max(0, ZONE + 50 - edge(hb, -dir)) * 5 : 0) + (here ? Math.abs(g2 - .6 * (g2 + r)) * .3 : !edge(sk, dir) && !soft(sk, dir) ? 400 : 0); if (c < best.c) best = { c, fr, sk, hb, dir };
+        }
+      }
+    }
+  }
+  const total = S.reduce((s, z) => s + z.b - z.a, 0); let c = 0, pm = total > 1900;
+  return S.map((z, j) => {
+    const l = [['tf', best.fr], ['sink', best.sk], ['oven', best.hb]].filter(([, q]) => q && q.j === j).map(([k, q]) => ({ k, x: q.x, w: F })).sort((p, q) => p.x - q.x), out = [...l], G = []; let x = z.a; l.forEach((q, n) => { G.push([x, q.x, l[n - 1]?.k, q.k]); x = q.x + F; }); G.push([x, z.b, l[l.length - 1]?.k, null]);
+    // посудомийка — одразу за мийкою, з боку варильної
+    G.forEach(([a, b, p, q]) => { const side = p === 'sink' && best.dir > 0 ? -1 : q === 'sink' && best.dir < 0 ? 1 : 0, at = side < 0 ? a : b - 600, sd = pm && (fits(j, at, 600) || fits(j, side < 0 ? a : b - 450, 450)) ? side : 0, t = zone(a, b, sd, c, fits(j, at, 600) ? 600 : 450); if (t.some(m => m.k === 'pm')) pm = false; c += t.length; out.push(...t); });
+    return { i: z.i, l: out };
+  });
+}
 // де на стіні вода, газ, витяжка; ряд — ближче до каналізації
 const spot = (room, i, ...t) => { for (const k of t) for (const it of room.walls[i].items) if (it.type === k && num(it.x)) { const r = resolve(room, room.walls[i], it); return r.x + r.w / 2; } return null; };
 export function autofill(room, idx, what) {
@@ -208,7 +339,7 @@ export function autofill(room, idx, what) {
   if (what === 'ward') { idx.forEach(i => { const h = newMod(room, room.walls[i], 'wd').h; spans(room, i, 0, h, 600, { min: 300 }).forEach(([a, b]) => put(i, run(a, b, [], FILL.ward, 200))); }); return; }
   if (what === 'bath') {
     const i = wet ?? idx[0], at = spot(room, i, 'sewer', 'cold', 'hot'), f = spans(room, i, 0, 1900, 480, { min: 400 }), g = (at !== null && f.find(z => at >= z[0] && at <= z[1])) || biggest(f); if (!g) return;
-    const len = g[1] - g[0], hi = newMod(room, room.walls[i], 'wm').h, high = spans(room, i, 0, hi, 620), c0 = at ?? (g[0] + g[1]) / 2, wx = c0 < (g[0] + g[1]) / 2 ? g[1] - 680 : g[0], wm = len >= 1700 && high.some(f => f[0] <= wx + 1 && f[1] >= wx + 679) ? 680 : 0, pen = len - wm >= 1100 ? 350 : 0, w = Math.min(1000, Math.floor((len - wm - pen) / 10) * 10), c = at ?? (g[0] + g[1]) / 2, right = c < (g[0] + g[1]) / 2;
+    const len = g[1] - g[0], hi = newMod(room, room.walls[i], 'wm').h, high = spans(room, i, 0, hi, 620, { hard: 2060 }), c0 = at ?? (g[0] + g[1]) / 2, wx = c0 < (g[0] + g[1]) / 2 ? g[1] - 680 : g[0], wm = len >= 1700 && high.some(f => f[0] <= wx + 1 && f[1] >= wx + 679) ? 680 : 0, pen = len - wm >= 1100 ? 350 : 0, w = Math.min(1000, Math.floor((len - wm - pen) / 10) * 10), c = at ?? (g[0] + g[1]) / 2, right = c < (g[0] + g[1]) / 2;
     // колона й пенал — на боці, далі від води; тумба — якнайближче до виводів
     const x = right ? Math.max(g[0], Math.min(R(c - w / 2), g[1] - wm - pen - w)) : Math.min(g[1] - w, Math.max(R(c - w / 2), g[0] + wm + pen)); put(i, [{ k: 'van', x, w }, { k: 'mir', x, w }]);
     if (pen) put(i, [{ k: 'bt', x: right ? x + w : x - pen, w: pen }]); if (wm) put(i, [{ k: 'wm', x: right ? g[1] - wm : g[0], w: wm }]);
@@ -220,25 +351,15 @@ export function autofill(room, idx, what) {
   // місце, яке дістанеться попередній стіні, наступна вже не займає
   const lay = layout(room), taken = [], free = new Map();
   idx.forEach(i => { const f = spans(room, i, 0, BASE_H, TOP_D, { self: true, min: 300, taken }).map(f => C[i]?.start && f[0] < COR_OFF + 1 ? [Math.max(f[0], COR_OFF), f[1]] : f).filter(f => f[1] - f[0] >= 300); free.set(i, f); f.forEach(([a, b]) => taken.push(quad(lay.segs[i], a, b, 0, TOP_D))); });
-  const total = [...free.values()].flat().reduce((s, f) => s + f[1] - f[0], 0);
-  const where = (i, at) => free.get(i)?.find(f => at >= f[0] && at <= f[1]), must = new Map(), want = (i, f, o) => { const k = i + ':' + f[0]; must.set(k, [...(must.get(k) || []), o]); }, lens = (i, f) => f[1] - f[0] - (must.get(i + ':' + f[0]) || []).reduce((s, o) => s + o.w, 0);
-  const best = w => idx.flatMap(i => free.get(i).map(f => ({ i, f }))).filter(z => lens(z.i, z.f) >= w).sort((p, q) => lens(q.i, q.f) - lens(p.i, p.f))[0];
-  let sk = null; if (wet !== undefined) { const at = spot(room, wet, 'sewer', 'cold', 'hot'), f = where(wet, at); if (f) sk = { i: wet, f, at }; } if (!sk) { const z = best(600); if (z) sk = { ...z, at: z.f[0] + (z.f[1] - z.f[0]) * .35 }; }
-  if (sk && lens(sk.i, sk.f) >= 450) { const w = lens(sk.i, sk.f) < 600 ? 450 : 600; want(sk.i, sk.f, { k: 'sink', at: sk.at, w }); const p = total > 2600 ? 600 : 450; if (total > 1900 && lens(sk.i, sk.f) >= p) { const right = sk.f[1] - sk.at > sk.at - sk.f[0]; want(sk.i, sk.f, { k: 'pm', at: sk.at + (right ? 1 : -1) * (w + p) / 2, w: p }); } }
-  // пенал холодильника — у край найдовшого вільного місця, подалі від мийки
-  if (total > 2700) { const z = idx.flatMap(i => free.get(i).filter(f => lens(i, f) >= 1000 && spans(room, i, 0, 2200, 580, { self: true }).some(g => g[0] <= f[0] && g[1] >= f[0] + 600 || g[1] >= f[1] && g[0] <= f[1] - 600)).map(f => ({ i, f }))).sort((p, q) => lens(q.i, q.f) - lens(p.i, p.f))[0];
-    if (z) { const S = spans(room, z.i, 0, 2200, 580, { self: true }), ok = x => S.some(g => g[0] <= x + 1 && g[1] >= x + 599), L = wlen(room.walls[z.i]), ends = [z.f[0], z.f[1] - 600].filter(ok).filter(x => !(C[z.i]?.start && x < 700) && !(C[z.i]?.end && x + 600 > L - COR_W - 1)), far = x => sk && sk.i === z.i ? Math.abs(x - sk.at) : 0, x = ends.sort((p, q) => far(q) - far(p))[0]; if (x !== undefined) { put(z.i, [{ k: 'tf', x, w: 600 }]); const k = z.i + ':' + z.f[0], f = x === z.f[0] ? [x + 600, z.f[1]] : [z.f[0], x], v = must.get(k); must.delete(k); free.set(z.i, free.get(z.i).map(g => g === z.f ? f : g)); if (v) must.set(z.i + ':' + f[0], v); if (sk && sk.f === z.f) sk.f = f; } } }
-  // варильна — де газ або витяжка, інакше у найдовшому залишку
-  for (const i of idx) { const at = spot(room, i, 'vent', 'gas'), f = at !== null && where(i, at); if (f && lens(i, f) >= 600) { want(i, f, { k: 'oven', at, w: 600 }); break; } }
-  if (![...must.values()].flat().some(o => o.k === 'oven')) { const z = best(600); if (z) { const far = sk && sk.i === z.i ? sk.at < (z.f[0] + z.f[1]) / 2 : 1; want(z.i, z.f, { k: 'oven', at: z.f[0] + (z.f[1] - z.f[0]) * (far ? .8 : .2), w: 600 }); } }
-  idx.forEach(i => free.get(i).forEach(f => put(i, run(f[0], f[1], must.get(i + ':' + f[0]) || [], FILL.low, 200))));
+  // порядок як на кресленні, зліва направо або дзеркально: холодильник, відступ від 300, мийка від 600, робоча зона, варильна з духовкою, робоча зона
+  kitchenRow(room, idx, free, C).forEach(({ i, l }) => put(i, l));
   // верх повторює низ: витяжка над варильною, сушка над мийкою
   idx.forEach(i => {
     const w = room.walls[i], h = newMod(room, w, 'u2').h, L = wlen(w), y1 = UP_Y + h; if (UP_Y + 300 > ceilAt(room, w, 0, L)) return;
-    if (C[i]?.end && spans(room, i, UP_Y, y1, 340, { self: true }).some(f => f[1] > L - 2 && f[1] - f[0] >= 700) && spans(room, (i + 1) % n, UP_Y, y1, 340, { self: true }).some(f => f[0] < 2 && f[1] >= 700)) put(i, [{ k: 'ucor', x: Math.floor(L - 700), w: 700, side: 'R' }]);
+    if (C[i]?.end && spans(room, i, UP_Y, y1, 338, { self: true }).some(f => f[1] > L - 2 && f[1] - f[0] >= 700) && spans(room, (i + 1) % n, UP_Y, y1, 338, { self: true }).some(f => f[0] < 2 && f[1] >= 700)) put(i, [{ k: 'ucor', x: Math.floor(L - 700), w: 700, side: 'R' }]);
   });
   idx.forEach(i => { const w = room.walls[i], h = newMod(room, w, 'u2').h; if (UP_Y + 300 > ceilAt(room, w, 0, wlen(w))) return; const lowm = w.mods.filter(m => KINDS[m.k].top), A = Math.min(...lowm.map(m => m.x)), Z = Math.max(...lowm.map(m => m.x + m.w));
-    spans(room, i, UP_Y, UP_Y + h, 340, { self: true, min: 250 }).forEach(([a, b]) => { a = Math.max(a, a > 340 || !C[i]?.start ? A : 0); b = Math.min(b, Z); if (b - a < 250) return; const over = lowm.filter(m => ['oven', 'sink'].includes(m.k) && m.x >= a - 1 && m.x + m.w <= b + 1).map(m => ({ k: m.k === 'oven' ? 'hood' : 'us2', at: m.x + m.w / 2, w: 600 })); put(i, run(a, b, over, FILL.up, 250)); }); });
+    spans(room, i, UP_Y, UP_Y + h, 338, { self: true, min: 250 }).forEach(([a, b]) => { a = Math.max(a, a > 340 || !C[i]?.start ? A : 0); b = Math.min(b, Z); if (b - a < 250) return; const over = lowm.filter(m => ['oven', 'sink'].includes(m.k) && m.x >= a - 1 && m.x + m.w <= b + 1).map(m => ({ k: m.k === 'oven' ? 'hood' : 'us2', at: m.x + m.w / 2, w: 600 })); put(i, run(a, b, over, FILL.up, 250)); }); });
 }
 
 // прилипання під час перетягування

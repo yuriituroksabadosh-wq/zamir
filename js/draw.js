@@ -131,9 +131,9 @@ export function elev(room, i, { sel = '', link = true } = {}) {
 
 // позначки на фото: координати 0…1; thin — тонше, для лупи
 export function marks(ph, thin = 1) {
-  const W = ph.w, H = ph.h, F = Math.max(W, H) / 34, f = F * thin, D = '#15120f';
-  const line = (q, c, on) => `<path d="${q}" stroke="${c === D ? '#fff' : D}" stroke-width="${f * (on ? .42 : .32)}" fill="none"/><path d="${q}" stroke="${c}" stroke-width="${f * (on ? .24 : .17)}" fill="none"/>`;
-  const head = (x, y, a, c, k) => { const q = [[0, 0], [-1.15 * k, .42 * k], [-1.15 * k, -.42 * k]].map(([u, v]) => (x + (u * Math.cos(a) - v * Math.sin(a)) * f) + ',' + (y + (u * Math.sin(a) + v * Math.cos(a)) * f)).join(' '); return `<polygon points="${q}" fill="${c}" stroke="${c === D ? '#fff' : D}" stroke-width="${f * .07}" stroke-linejoin="round"/>`; };
+  const W = ph.w, H = ph.h, F = Math.max(W, H) / 40, f = F * thin, D = '#15120f';
+  const line = (q, c, on) => `<path d="${q}" stroke="${c === D ? '#fff' : D}" stroke-width="${f * (on ? .32 : .2)}" fill="none"/><path d="${q}" stroke="${c}" stroke-width="${f * (on ? .2 : .12)}" fill="none"/>`;
+  const head = (x, y, a, c, k) => { const q = [[0, 0], [-.62 * k, .2 * k], [-.62 * k, -.2 * k]].map(([u, v]) => (x + (u * Math.cos(a) - v * Math.sin(a)) * f) + ',' + (y + (u * Math.sin(a) + v * Math.cos(a)) * f)).join(' '); return `<polygon points="${q}" fill="${c}" stroke="${c === D ? '#fff' : D}" stroke-width="${f * .07}" stroke-linejoin="round"/>`; };
   const ring = p => `<circle cx="${p[0]}" cy="${p[1]}" r="${f * .8}" fill="#ffffff30" stroke="#fff" stroke-width="${f * .16}"/><circle cx="${p[0]}" cy="${p[1]}" r="${f * .8}" fill="none" stroke="${D}" stroke-width="${f * .05}"/>`;
   return (ph.marks || []).map((m, i) => {
     const x = m.x * W, y = m.y * H, c = m.col || '#ffd400', x2 = m.x2 * W, y2 = m.y2 * H;
@@ -152,7 +152,7 @@ export function marks(ph, thin = 1) {
       }
       return line(q, c, m.on) + (m.hold || P.length < 3 ? P.map(ring).join('') : '') + (m.v && at ? label(at[0], at[1], m.v, f, i, m.c, m.on) : '');
     }
-    const l = Math.hypot(x2 - x, y2 - y), a = Math.atan2(y2 - y, x2 - x), k = Math.min(1, l / f / 3), u = [Math.cos(a) * f * k, Math.sin(a) * f * k];
+    const l = Math.hypot(x2 - x, y2 - y), a = Math.atan2(y2 - y, x2 - x), k = Math.min(1, l / f / 3), u = [Math.cos(a) * f * .5 * k, Math.sin(a) * f * .5 * k];
     let g = a * 180 / Math.PI; if (g > 90) g -= 180; if (g < -90) g += 180; if (g > 75) g -= 180;
     // число вздовж стрілки; на короткій — поруч
     const w = (String(m.v).length * .6 + .8) * f, o = w > l - 2 * f ? f * 1.35 : 0, s = g * Math.PI / 180;

@@ -312,31 +312,43 @@ function v3D() {
   if (d3.wall >= n) d3.wall = 0; d3.auto = d3.auto.filter(i => i < n); if (!d3.auto.length) d3.auto = [d3.wall]; if (d3.sel && !mod3()) d3.sel = '';
   const all = M.mods(r), m = all.find(q => q.m.id === d3.sel), chk = M.modCheck(r).sort((a, b) => (a.k > b.k) - (a.k < b.k)), W = G.wname(d3.wall), est = r.walls.some(w => !w.len) || !r.h;
   const walls = (act, on) => `<div class="chips">${r.walls.map((w, i) => `<button data-act="${act}" data-v="${i}" aria-pressed="${on(i)}" style="--c:var(--gold)">Стіна ${G.wname(i)}, ${fmt(Math.round(G.wlen(w)))}</button>`).join('')}</div>`;
+  const types = (act, tail = '') => `<div class="seg wrap">${Object.entries(M.GROUPS).map(([k, t]) => `<button data-act="tab3" data-v="${k}" aria-pressed="${d3.tab === k}">${t}</button>`).join('')}</div>
+      <div class="types">${Object.entries(M.KINDS).filter(([k, K]) => K.g === d3.tab && k !== tail).map(([k, K]) => `<button data-act="${act}" data-k="${k}" style="--c:#8fa398">${K.n}</button>`).join('')}</div>`;
+  const on = m ? M.clash(r, m) : [], ob = m ? [...new Map(M.inside(r, m).map(o => [o.it.id, o.it])).values()] : [], big = ob.filter(M.evadable), full = d3.put && M.KINDS[d3.put], riv = full ? M.rivals(r, d3.wall, d3.put) : [];
+  const fix = m ? `${on.length ? `<div class="card warn"><p><b>Стоїть в іншому модулі:</b> ${on.map(o => esc(o.name.toLowerCase())).join(', ')}</p><div class="row"><button class="b" data-act="modfree">Пересунути на вільне місце</button>${on.map(o => `<button class="b red" data-act="modrm" data-id="${o.m.id}">Прибрати «${esc(o.name.toLowerCase())}»</button>`).join('')}</div></div>` : ''}
+    ${big.length ? `<h2>Що робити з «${big.map(i => esc(G.itemName(i).toLowerCase())).join('», «')}»</h2>${seg('n.ev', [['cut', 'Виріз у корпусі'], ['less', 'Менший корпус'], ['no', 'Не чіпати']], 'cut')}${big.some(i => i.type === 'radiator') ? seg('n.gr', [[0, 'Закрити глухим фасадом'], [1, 'Закрити решіткою']], 0) : ''}` : ''}` : '';
   const left = m && m.K.cor ? seg('n.side', [['L', 'Кут ліворуч'], ['R', 'Кут праворуч']]) : '', line = M.kitchenLine(r), hang = M.hangLines(r);
   return { title: '3D: ' + r.name, back: path('p', 'r'), html: `
     <div id="v3h"><div class="v3b"><button data-act="look" data-v="corner">Кут</button><button data-act="look" data-v="wall">Прямо</button><button data-act="look" data-v="top">Зверху</button><button data-act="fronts" aria-pressed="${!d3.fronts}">Без фасадів</button></div></div>
     ${est ? '<p class="mut">Не все заміряно: де немає числа, взято приблизне.</p>' : ''}
-    ${m ? `<h2>${esc(m.name)}, стіна ${G.wname(m.i)}</h2><div class="flds">${fld('n.x', 'Від лівого кута')}${fld('n.w', 'Ширина')}${fld('n.h', 'Висота')}${fld('n.d', 'Глибина')}${fld('n.y', 'Від підлоги до низу')}</div>${left}
+    ${m ? `<h2>${esc(m.name)}, стіна ${G.wname(m.i)}</h2><div class="flds">${fld('n.x', 'Від лівого кута')}${fld('n.w', 'Ширина')}${fld('n.h', 'Висота')}${fld('n.d', 'Глибина')}${fld('n.y', 'Від підлоги до низу')}</div>${left}${fix}
       <p class="mut">Тягни модуль пальцем уздовж стіни, він прилипає до сусідів і кутів.</p>
-      <div class="row"><button class="b" data-act="modfit">На все вільне місце</button><button class="b" data-act="modcopy">Ще один такий</button><button class="b" data-act="modsel" data-id="">Готово</button><button class="b red" data-act="moddel">Видалити</button></div>`
+      <div class="row"><button class="b" data-act="modfit">На все вільне місце</button><button class="b" data-act="modcopy">Ще один такий</button><button class="b" data-act="modsel" data-id="">Готово</button><button class="b red" data-act="moddel">Видалити</button></div>
+      <h2>Замінити на</h2><p class="mut">Новий модуль стане на це саме місце, старий зникне.</p>${types('modswap', m.m.k)}`
+    : full ? `<h2>Кого замінити</h2><p>На стіні ${G.wname(d3.wall)} немає вільного місця під «${esc(full.n.toLowerCase())}». ${riv.length ? 'Вибери модуль, замість якого його поставити, тут або просто в 3D.' : 'Заважає вікно, двері або виступ, спробуй іншу стіну.'}</p>${walls('putwall', i => i === d3.wall)}
+      <div class="list">${riv.map(q => `<button class="li" data-act="modput" data-id="${q.m.id}"><span class="t"><b>${esc(q.name)}</b><small>зліва ${fmt(Math.round(q.x))}</small></span><span class="v">${fmt(Math.round(q.w))}</span></button>`).join('')}</div><div class="row"><button class="b" data-act="putno">Скасувати</button></div>`
     : `${all.length ? '<p class="mut">Торкнись модуля, щоб посунути або змінити розмір. Двома пальцями — ближче й далі.</p>' : ''}
       <h2>Прикинути автоматично</h2>${walls('autow', i => d3.auto.includes(i))}<p class="mut">Вибери одну або кілька стін. Вікна, двері, короби, вода й газ враховуються, модулі на цих стінах розставляться заново.</p>
       <div class="row"><button class="b wide" data-act="auto" data-k="kitchen">Кухня</button><button class="b" data-act="auto" data-k="ward">Шафа</button><button class="b" data-act="auto" data-k="bath">Ванна</button></div>
-      <h2>Додати модуль</h2>${walls('wall3', i => i === d3.wall)}<div class="seg wrap">${Object.entries(M.GROUPS).map(([k, t]) => `<button data-act="tab3" data-v="${k}" aria-pressed="${d3.tab === k}">${t}</button>`).join('')}</div>
-      <div class="types">${Object.entries(M.KINDS).filter(([, K]) => K.g === d3.tab).map(([k, K]) => `<button data-act="modadd" data-k="${k}" style="--c:#8fa398">${K.n}</button>`).join('')}</div>`}
+      <h2>Додати модуль</h2>${walls('wall3', i => i === d3.wall)}${types('modadd')}`}
     ${all.length ? `<h2>Перевірка</h2><ul class="chk">${chk.map(c => c.id ? `<li style="padding:0;border:0"><button class="${c.k}" data-act="modsel" data-id="${c.id}">${esc(c.t)}</button></li>` : `<li class="${c.k}">${esc(c.t)}</li>`).join('') || '<li class="ok">Усе влазить, нічого не перекриває</li>'}</ul>
       <h2>Модулі</h2><div class="list">${all.sort((a, b) => a.i - b.i || (a.K.tier === 'up') - (b.K.tier === 'up') || a.x - b.x).map(q => `<button class="li" data-act="modsel" data-id="${q.m.id}"><span class="t"><b>${esc(q.name)}</b><small>стіна ${G.wname(q.i)}, зліва ${fmt(Math.round(q.x))}</small></span><span class="v">${fmt(Math.round(q.w))}×${fmt(Math.round(q.h))}</span></button>`).join('')}</div>
       ${line ? `<h2>Рядок для «Кухня рядком»</h2>${line.line ? `<textarea class="ln" readonly rows="5" aria-label="Рядок для скрипта">${esc(line.line)}</textarea><div class="row"><button class="b" data-act="copyline" data-v="${esc(line.line)}">Скопіювати рядок</button></div>` : ''}${line.notes.length ? `<ul class="bl mut">${line.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}` : ''}
       ${hang.length ? `<h2>Рядок для «Навісна тумба»</h2>${hang.map(t => `<div class="row"><button class="b" data-act="copyline" data-v="${esc(t)}">${esc(t)}, скопіювати</button></div>`).join('')}` : ''}
       <div class="row"><button class="b" data-act="share3">Надіслати картинку</button><button class="b red" data-act="modclear">Прибрати всі модулі</button></div>` : ''}` };
 }
+// поставити новий тип замість модуля
+function putOn(old, k = d3.put) { let a; mutate(() => { a = M.swapMod(room(), old, k); }); if (a.m) { d3.sel = a.m.id; d3.put = ''; } else undo.pop(); render(); scrollTo(0, 0); toast(a.m ? 'Замінено. Стрілка вгорі поверне' : `Не влазить: треба ${fmt(a.need)} мм${a.has ? ', а тут ' + fmt(Math.round(a.has)) : ''}`); }
 const draw3 = () => scene.set(room(), { sel: d3.sel, wall: d3.wall, fronts: d3.fronts, bad: new Set(M.modCheck(room()).filter(c => c.k === 'e').map(c => c.id)) });
 function mount3() {
   scene ||= create3({
-    tap(t) { if (pad) { if (!commit()) return; closePad(); } d3.sel = t?.q && t.q.m.id !== d3.sel ? t.q.m.id : ''; if (t?.q) d3.wall = t.q.i; else if (t) { d3.wall = t.wall; d3.auto = [t.wall]; } render(); },
-    grab() { if (pad) closePad(); mutate(() => {}); },
+    tap(t) { if (pad) { if (!commit()) return; closePad(); } if (d3.put && t?.q) { putOn(t.q.m); return; } d3.put = ''; d3.sel = t?.q && t.q.m.id !== d3.sel ? t.q.m.id : ''; if (d3.sel) d3.tab = M.KINDS[t.q.m.k]?.g || d3.tab; if (t?.q) d3.wall = t.q.i; else if (t) { d3.wall = t.wall; d3.auto = [t.wall]; } render(); },
+    grab(m) { if (pad) closePad(); mutate(() => {}); d3.from = m.x; },
     move(i, m, x) { m.x = m.side === 'R' && M.KINDS[m.k].cor ? m.x : M.KINDS[m.k].cor ? 0 : M.snapX(room(), i, m, x); draw3(); const e = main.querySelector('[data-f="n.x"] b'); if (e) e.textContent = fmt(m.x); },
-    drop() { save(); render(); },
+    drop(m) {
+      const r = room(), q = M.mods(r).find(z => z.m === m), s = q && M.settle(r, q.i, q.m, d3.from); save(); render();
+      if (s) toast(s === 'swap' ? 'Помінялись місцями' : 'Там зайнято, модуль повернувся');
+    },
   });
   const h = $('#v3h'); if (!scene.ok) { h.innerHTML = '<p class="pad">Цей браузер не показує 3D. Модулі можна розставити й без нього, числами.</p>'; return; }
   h.prepend(scene.el); scene.size(); draw3(); if (d3.fresh) { delete d3.fresh; scene.look('corner', d3.wall); }
@@ -417,7 +429,7 @@ const topPrint = r => T.topGroups(r).map(g => { const q = T.topGeo(r, g), x = q.
 const pw = s => { const r = P.rooms.find(x => x.id === s.rid), w = r?.walls.find(x => x.id === s.wid); return w ? { r, w, i: r.walls.indexOf(w), refs: G.photoRefs(r, w), map: G.photoMap(r, w, s.cal) } : null; };
 // предмети стіни поверх фото: рахуються з їхніх чисел, тож виправлене число одразу видно на місці
 function over(s, edit) {
-  const c = pw(s), f = Math.max(s.w, s.h) / 34; if (!c) return '';
+  const c = pw(s), f = Math.max(s.w, s.h) / 40; if (!c) return '';
   const pts = a => a.map(p => p[0] * s.w + ',' + p[1] * s.h).join(' ');
   if (edit) return !s.cal ? '' : `<polygon points="${pts(s.cal.q)}" fill="#ffd40022" stroke="#ffd400" stroke-width="${f * .14}"/>` + s.cal.q.map((p, k) => `<circle cx="${p[0] * s.w}" cy="${p[1] * s.h}" r="${f * .8}" fill="#ffd40055" stroke="#15120f" stroke-width="${f * .1}"/><path d="M${p[0] * s.w - f * .5} ${p[1] * s.h}h${f}M${p[0] * s.w} ${p[1] * s.h - f * .5}v${f}" stroke="#15120f" stroke-width="${f * .08}"/>`).join('');
   if (!c.map) return '';
@@ -426,7 +438,7 @@ function over(s, edit) {
     if (q.pts) {
       if (it.x === null || it.y === null) return '';
       const a = q.pts.map(c.map.toPhoto); if (!a.flat().every(v => v > -1 && v < 2)) return '';
-      return `<polyline points="${pts(a)}" fill="none" stroke="#15120f" stroke-width="${f * .42}" stroke-linejoin="round"/><polyline points="${pts(a)}" fill="none" stroke="${T.c}" stroke-width="${f * .3}" stroke-linejoin="round"/>` + a.map((p, k) => `<circle cx="${p[0] * s.w}" cy="${p[1] * s.h}" r="${f * (k ? .2 : .34)}" fill="#fff" stroke="${T.c}" stroke-width="${f * .12}"/>`).join('');
+      return `<polyline points="${pts(a)}" fill="none" stroke="#15120f" stroke-width="${f * .24}" stroke-linejoin="round"/><polyline points="${pts(a)}" fill="none" stroke="${T.c}" stroke-width="${f * .16}" stroke-linejoin="round"/>` + a.map((p, k) => `<circle cx="${p[0] * s.w}" cy="${p[1] * s.h}" r="${f * (k ? .15 : .24)}" fill="#fff" stroke="${T.c}" stroke-width="${f * .12}"/>`).join('');
     }
     if (q.draft.length || it.type === 'plinth' || it.type === 'beam') return '';
     const a = [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(c.map.toPhoto);
@@ -772,10 +784,16 @@ const A = {
   look({ v }) { scene?.look(v, d3.wall); }, fronts() { d3.fronts = !d3.fronts; render(); }, tab3({ v }) { d3.tab = v; render(); }, wall3({ v }) { d3.wall = +v; render(); scene?.look('corner', d3.wall); },
   autow({ v }) { v = +v; const on = d3.auto.includes(v); d3.auto = on && d3.auto.length > 1 ? d3.auto.filter(i => i !== v) : on ? d3.auto : [...d3.auto, v]; render(); },
   auto({ k }) { const r = room(); mutate(() => M.autofill(r, d3.auto, k)); const n = d3.auto.reduce((s, i) => s + r.walls[i].mods.length, 0); d3.wall = d3.auto[0]; d3.tab = { kitchen: 'low', ward: 'ward', bath: 'bath' }[k]; render(); scene?.look('corner', d3.wall); scrollTo(0, 0); toast(n ? 'Розставлено модулів: ' + n : 'На цих стінах немає вільного місця'); },
-  modadd({ k }) { let m; mutate(() => { m = M.addMod(room(), d3.wall, k); }); d3.sel = m.id; render(); scrollTo(0, 0); },
-  modsel({ id }) { d3.sel = id; if (id) { const q = M.mods(room()).find(z => z.m.id === id); if (q) d3.wall = q.i; } render(); scrollTo(0, 0); },
+  modadd({ k }) { let m; mutate(() => { m = M.addMod(room(), d3.wall, k); }); if (m) d3.sel = m.id; else { undo.pop(); d3.put = k; } render(); scrollTo(0, 0); },
+  putwall({ v }) { d3.wall = +v; const k = d3.put; d3.put = ''; A.modadd({ k }); },
+  putno() { d3.put = ''; render(); },
+  modput({ id }) { putOn(M.mods(room()).find(z => z.m.id === id).m); },
+  modswap({ k }) { putOn(mod3(), k); },
+  modrm({ id }) { const w = room().walls.find(z => z.mods?.some(m => m.id === id)); mutate(() => { w.mods = w.mods.filter(m => m.id !== id); }); render(); toast('Прибрано. Стрілка вгорі поверне'); },
+  modfree() { const r = room(), m = mod3(); let ok; mutate(() => { ok = M.toFree(r, m); }); if (!ok) undo.pop(); render(); toast(ok ? 'Переставлено' : 'На стіні немає вільного місця такої ширини'); },
+  modsel({ id }) { d3.sel = id; d3.put = ''; if (id) { const q = M.mods(room()).find(z => z.m.id === id); if (q) { d3.wall = q.i; d3.tab = q.K.g; } } render(); scrollTo(0, 0); },
   moddel() { const m = mod3(), w = room().walls.find(z => z.mods?.includes(m)); mutate(() => del(w.mods, m)); d3.sel = ''; render(); toast('Видалено. Стрілка вгорі поверне'); },
-  modcopy() { const r = room(), q = M.mods(r).find(z => z.m.id === d3.sel), { w, h, d, y, k } = q.m; let m; mutate(() => { m = M.addMod(r, q.i, k); Object.assign(m, { h, d, y }); if (m.w >= w) m.w = w; }); d3.sel = m.id; render(); },
+  modcopy() { const r = room(), q = M.mods(r).find(z => z.m.id === d3.sel), { w, h, d, y, k } = q.m; let m; mutate(() => { m = M.addMod(r, q.i, k); if (m) { Object.assign(m, { h, d, y }); if (m.w >= w) m.w = w; } }); if (m) d3.sel = m.id; else undo.pop(); render(); toast(m ? 'Додано поруч' : 'На цій стіні більше немає вільного місця'); },
   modfit() { const r = room(), q = M.mods(r).find(z => z.m.id === d3.sel), l = r.walls[q.i].mods, c = q.x + q.w / 2; mutate(() => { l.splice(l.indexOf(q.m), 1); const f = M.spans(r, q.i, q.y, q.y + q.h, q.d, { self: true }).find(z => z[0] <= c && z[1] >= c); l.push(q.m); if (f && !q.K.cor) { q.m.x = f[0]; q.m.w = f[1] - f[0]; } }); render(); },
   modclear() { if (!confirm('Прибрати всі модулі в цьому приміщенні?')) return; mutate(() => room().walls.forEach(w => { delete w.mods; })); d3.sel = ''; render(); },
   async copyline({ v }) { try { await navigator.clipboard.writeText(v); toast('Скопійовано. Встав у скрипт у БАЗИСі'); } catch { toast('Не скопіювалось: виділи рядок і скопіюй сам'); } },
