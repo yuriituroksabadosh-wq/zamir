@@ -50,7 +50,7 @@ export const ceilAt = (room, w, x0, x1) => Math.min(hAt(room, w, x0), hAt(room, 
 // предмет стіни у висотах від чистої підлоги
 export const itemBox = (room, w, it) => { const r = resolve(room, w, it), F = floorT(room); return { ...r, y: r.y - F }; };
 export function box(m) { const K = kind(m), v = k => num(m[k]) ? m[k] : K[k]; return { x: m.x || 0, y: v('y'), w: v('w'), h: v('h'), d: v('d'), K, name: m.name || K.n }; }
-export const mods = room => room.walls.flatMap((w, i) => (w.mods || []).map(m => ({ m, i, ...box(m) })));
+export const mods = room => room.walls.flatMap((w, i) => (w.mods || []).map(m => ({ m, i, ...box(m), hnd: room.hnd || '' })));
 export const local = (s, x, z) => [s.p[0] + s.c * x - s.s * z, s.p[1] + s.s * x + s.c * z];
 export const toLocal = (s, p) => { const a = p[0] - s.p[0], b = p[1] - s.p[1]; return [a * s.c + b * s.s, b * s.c - a * s.s]; };
 const quad = (s, x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(p => local(s, ...p));
@@ -85,6 +85,7 @@ export function modCheck(room) {
     });
     if (q.y + q.h > C + .5) add('e', `${nm} вищий за стелю на ${R(q.y + q.h - C)} мм`, q);
     if (q.K.lim && (q.w < q.K.lim[0] || q.w > q.K.lim[1])) add('w', `${nm}: ширина ${R(q.w)} незвична, звично ${q.K.lim.join('–')}`, q);
+    if (q.hnd === 'gola' && q.m.k === 'tf' && q.w < 648) add('w', `${nm}: з вертикальною gola у базі 648 завширшки, тут ${R(q.w)}`, q);
     if (q.K.fix && !q.K.fix.some(v => Math.abs(v - q.w) < .5)) add('w', `${nm}: буває лише ${q.K.fix.join(' або ')}`, q);
     for (let b = a + 1; b < all.length; b++) {
       const o = all[b]; if (q.y + q.h <= o.y + .5 || o.y + o.h <= q.y + .5) continue;
@@ -150,15 +151,39 @@ export function build(room, q, lay) {
 }
 
 // ---------- з чого складається корпус, як у базі: бокси в осях стіни, f — фасад (ховається), c — матеріал
+// профілі gola з бази (Ferro Fiori): L 50 мм під стільницею, C 70 мм між фасадами, вертикальний у пеналі холодильника; глибина 25
+const GROWS = { d2: [0, 371], d3: [206, 194, 371], to: [0, 406, 600, 382], tv: [0, 771] };
 export function parts(q) {
-  const { K } = q, out = [], x0 = q.x, x1 = q.x + q.w, y1 = q.y + q.h, side = q.m?.side || 'L', add = (c, a, f) => { if (a[3] - a[0] > .5 && a[4] - a[1] > .5 && a[5] - a[2] > .5) out.push({ c, b: a, f: !!f }); };
+  if (q.hnd === 'gola' && q.m?.k === 'tf') { // збоку ліворуч: лицева боковина 18 і профіль 30
+    const x = q.x, a = (c, b, f) => ({ c, b, f: !!f }), y = q.y + 100, y1 = q.y + q.h, z = q.d - 45; return [a('front', [x, y, 17, x + 18, y1, q.d]), a('handle', [x + 18, y, z - 12, x + 48, y1, z - 7]), a('handle', [x + 41, y, z - 7, x + 48, y1, z + 20]), a('plinth', [x, q.y, q.d - 92, x + 48, y - 2, q.d - 77], 1), ...parts({ ...q, hnd: '', x: x + 48, w: q.w - 48 })];
+  }
+  const out = panels(q), G = out.filter(p => p.cut).map(p => p.cut); return G.length ? out.flatMap(p => p.cut || p.c !== 'body' && p.c !== 'white' && !(p.c === 'steel' && q.K.r[0].t === 'mach') ? [p] : G.reduce((l, g) => l.flatMap(b => minus(b, g)), [p.b]).map(b => ({ ...p, b }))) : out;
+}
+function panels(q) {
+  const { K } = q, gola = q.hnd === 'gola' && ['low', 'tall'].includes(K.g), grip = ['bar', 'trim'].includes(q.hnd) ? q.hnd : '', out = [], x0 = q.x, x1 = q.x + q.w, y1 = q.y + q.h, side = q.m?.side || 'L', add = (c, a, f) => { if (a[3] - a[0] > .5 && a[4] - a[1] > .5 && a[5] - a[2] > .5) out.push({ c, b: a, f: !!f }); };
   const pl = Math.min(K.pl || 0, q.h / 3), yb = q.y + pl, open = K.r.every(r => r.t === 'open'), up = K.tier === 'up', zc = open ? q.d : q.d - (up ? 18 : 20), zf = q.d - T, zb = (q.bk ?? K.bk ?? 0) + 3, legs = (a, b) => [a + 20, b - 60].forEach(x => [zb + 20, zc - 142].forEach(z => add('dark', [x, q.y, z, x + 40, yb, z + 40])));
+  // профіль gola: t = L або C, yy — низ; cut вирізає його місце з боковин
+  const golaP = (t, a, b, yy) => { const g = (y0, z0, yt, z1) => add('handle', [a, yy + y0, zc - 25 + z0, b, yy + yt, zc - 25 + z1]), n = out.length, H = t === 'L' ? 50 : 70; if (t === 'L') { g(0, 7, 6, 25); g(5, 4, 13, 11); g(12, 0, 50, 5); } else { g(0, 7, 6, 25); g(5, 4, 12, 11); g(11, 0, 59, 5); g(58, 4, 65, 11); g(64, 7, 70, 25); } out.slice(n).forEach(p => { p.cut = [a - 1, yy, zc - 25, b + 1, yy + H, zc + 1]; }); };
+  // накладні: скоба 156×8×25 (GIFF 128) або торцева TRIM 38×13 завдовжки 295…895. Фасад [xa, a, xb, b]; lay — поперек (шухляда), hg — бік петель
+  const handle = (xa, a, xb, b, lay, hg) => {
+    if (!grip || b - a < 60) return; const high = a > 1300 || up, z = q.d, w = xb - xa;
+    if (grip === 'bar') {
+      if (lay) { const c = (xa + xb) / 2, h = Math.min(78, w / 2 - 10), y = b - Math.min(50, (b - a) / 2); add('handle', [c - h, y - 4, z + 17, c + h, y + 4, z + 25], 1); for (const x of [c - h, c + h - 8]) add('handle', [x, y - 4, z, x + 8, y + 4, z + 17], 1); }
+      else { const x = hg === 'L' ? xb - 44 : xa + 36, y = high ? a + 50 : b > 1400 ? Math.max(a + 50, 950) : b - 206; add('handle', [x, y, z + 17, x + 8, Math.min(y + 156, b - 20), z + 25], 1); for (const e of [y, Math.min(y + 156, b - 20) - 8]) add('handle', [x, e, z, x + 8, e + 8, z + 17], 1); }
+      return;
+    }
+    const size = l => [895, 595, 445, 395, 295].find(v => v <= l + .6) || l;
+    if (!lay && !high && b > 1400) { const l = size(Math.min(600, b - a)), y = Math.max(a, 950), e = Math.min(y + l, b), L = hg === 'L'; add('handle', L ? [xb, y, z - 18, xb + 2.5, e, z + 20] : [xa - 2.5, y, z - 18, xa, e, z + 20], 1); add('handle', L ? [xb - 10, y, z + 17, xb, e, z + 20] : [xa, y, z + 17, xa + 10, e, z + 20], 1); return; }
+    const l = size(w) / 2, c = (xa + xb) / 2; add('handle', high ? [c - l, a - 3, z - 18, c + l, a, z + 20] : [c - l, b, z - 18, c + l, b + 3, z + 20], 1); add('handle', high ? [c - l, a, z + 17, c + l, a + 10, z + 20] : [c - l, b - 10, z + 17, c + l, b, z + 20], 1);
+  };
   const plinth = (a, b) => add('plinth', [a, q.y, q.d - 92, b, yb - 2, q.d - 77], 1);
   if (K.ell) { // Г-подібний верхній 700×700: дно й верх буквою Г, два фасади на внутрішньому розі
     const L = side === 'L', E = K.ell, w = q.d - 18, X = (a, b) => L ? [x0 + x1 - b, x0 + x1 - a] : [a, b], put = (c, a, b, ya, yy, za, z, f) => { const [p, r] = X(a, b); add(c, [p, ya, za, r, yy, z], f); }, a = x1 - q.d;
     for (const [y, t] of [[yb, 18], [y1 - 18, 18], [(yb + y1) / 2 - 9, 18]]) { put('body', x0, x1, y, y + t, 20, w); put('body', a + 18, x1, y, y + t, w, E); }
     put('body', x0, x0 + 18, yb + 18, y1 - 18, 0, w); put('body', a + 18, x1, yb + 18, y1 - 18, E - 18, E); put('body', x1 - 38, x1 - 20, yb + 18, y1 - 18, 20, E - 18); put('back', x0 + 8, x1 - 28, yb + 8, y1 - 2, 16.8, 19.8);
-    put('front', x0 + 1.5, a - 3 + 18, yb, y1 - 2, w, q.d, 1); put('front', a, a + 18, yb, y1 - 2, q.d + 3, E - 1.5, 1); return out;
+    put('front', x0 + 1.5, a - 3 + 18, yb, y1 - 2, w, q.d, 1); put('front', a, a + 18, yb, y1 - 2, q.d + 3, E - 1.5, 1);
+    if (grip === 'bar') { put('handle', a - 25, a - 17, yb + 50, yb + 206, E - 48, E - 40, 1); for (const y of [yb + 50, yb + 198]) put('handle', a - 17, a, y, y + 8, E - 48, E - 40, 1); }
+    if (grip === 'trim') { put('handle', a - 20, a + 18, yb - 3, yb, q.d + 20, E - 20, 1); put('handle', a - 20, a - 17, yb, yb + 10, q.d + 20, E - 20, 1); } return out;
   }
   const one = K.r.length === 1 && K.r[0].t, mach = one === 'mach', solo = K.free && one === 'oven', hang = up && !open;
   // кутовий нижній: корпус 960, далі 103 мм до стіни; фасад, планка і глуха фальшпанель
@@ -176,20 +201,29 @@ export function parts(q) {
     if (!K.nb) add(cor ? 'body' : 'back', [bx0 + 1.5, yb + 1.5, zb - 3, bx1 - 1.5, y1 - 1.5, zb]);
   }
   // висоти рядків: задані, решта порівну; якщо не влазить, стискаємо все
-  const H = y1 - yb, mm = K.r.reduce((s, r) => s + (r.mm || 0), 0), fr = K.r.filter(r => !r.mm).length, k = mm > H * (fr ? .88 : 1) ? H * (fr ? .88 : 1) / mm : 1, rest = fr ? (H - mm * k) / fr : 0;
+  const gr = gola && GROWS[q.m?.k], rows = gr ? K.r.map((r, i) => ({ ...r, mm: gr[i] || undefined })) : K.r, hob = K.r.some(r => r.t === 'oven'), golaL = gola && K.g === 'low' && !hob;
+  if (golaL) golaP('L', bx0, bx1, y1 - 51);
+  const H = y1 - yb, mm = rows.reduce((s, r) => s + (r.mm || 0), 0), fr = rows.filter(r => !r.mm).length, k = mm > H * (fr ? .88 : 1) ? H * (fr ? .88 : 1) / mm : 1, rest = fr ? (H - mm * k) / fr : 0;
   let fx0 = bx0, fx1 = bx1;
   if (cor) { const R_ = side === 'R', dw = Math.min(448.5, cor * .47), X = (a, b) => R_ ? [x0 + a, x0 + b] : [x1 - b, x1 - a], put = (c, a, b, za, zz, f) => { const [p, r] = X(a, b); add(c, [p, yb, za, r, y1 - 3, zz], f); }; if (R_) fx1 = x0 + dw; else fx0 = x1 - dw; put('front', dw + 1.5, dw + 67.5, zf, q.d, 1); put('body', dw + 67.5, cor, zf, q.d); put('front', dw + 19.5, dw + 37.5, q.d, q.d + 62, 1); }
   let y = y1;
-  K.r.forEach((r, i) => {
-    const h = r.mm ? r.mm * k : rest, a = y - h, b = y, nx = K.r[i + 1]; y = a;
+  rows.forEach((r, i) => {
+    const h = r.mm ? r.mm * k : rest, a = y - h, b = y, nx = rows[i + 1]; y = a;
     if (nx && wood && !(r.t === 'draw' && nx.t === 'draw') && !(r.t === 'cold' && nx.t === 'cold')) add('body', r.t === 'mw' ? [x0 + T, a, zb, x1 - T, a + T, zc] : [bx0 + T, a - T, zb, bx1 - T, a, zc]);
     const z0 = hang ? 20 : zb, shelf = (n, xa = bx0 + T, xb = bx1 - T, c = 'body') => { for (let s = 1; s <= n; s++) { const yy = a + h * s / (n + 1); add(c, [xa + .5, yy - (c === 'body' ? 9 : 3), z0, xb - .5, yy + (c === 'body' ? 9 : 3), zc - 5]); } };
     const rod = (xa, xb) => add('steel', [xa, b - 90, (z0 + zc) / 2 - 12, xb, b - 66, (z0 + zc) / 2 + 12]), last = y1 - (hang ? 2 : 3);
-    const face = (c, xa = fx0, xb = fx1) => add(c, [xa + 1.5, a, zf, xb - 1.5, Math.min(b - 3, last), q.d], 1);
+    // межі фасаду: звичайно зазор 3 мм, з gola відступ під профіль
+    let fa = a, fb = Math.min(b - 3, last);
+    if (gola) { const k = q.m?.k, end = rows.length - 1; if (golaL && !i) fb = y1 - 30;
+      if (k === 'd2' || k === 'd3') { if (i === end) { fb = b - 15; golaP('C', x0, x1, b - 35); } else if (i === end - 1) fa = a + 15; }
+      if (k === 'to') { if (!i) { fa = a + 48; golaP('C', x0, x1, a - 2); } if (i === end) { fb = b - 30; golaP('L', x0, x1, b - 51); } }
+      if (k === 'tv' && i === end) { fb = b - 30; golaP('C', x0, x1, b - 50); }
+      if (k === 'tff' && !i) { fa = a + 35; golaP('C', x0, x1, a - 15); } }
+    const face = (c, xa = fx0, xb = fx1, hg = r.hg || 'L', lay) => { add(c, [xa + 1.5, fa, zf, xb - 1.5, fb, q.d], 1); if (['front', 'glass'].includes(c)) handle(xa + 1.5, fa, xb - 1.5, fb, lay, hg); };
     if (r.t === 'door' || r.t === 'mirror' || r.t === 'glass') {
       const n = r.n || 1, sw = (fx1 - fx0) / n, c = r.t === 'door' ? 'front' : r.t; shelf(h < 350 ? 0 : r.sh || 0, undefined, undefined, c === 'glass' ? 'glass' : 'body'); if (r.rod) rod(x0 + T, x1 - T);
-      for (let j = 0; j < n; j++) { const xa = fx0 + sw * j, xb = xa + sw; face(c, xa, xb); if (c === 'glass') { const t = Math.min(b - 3, last), z = [zf - .5, q.d + .5]; add('dark', [xa + 1.5, a, z[0], xa + 19, t, z[1]], 1); add('dark', [xb - 19, a, z[0], xb - 1.5, t, z[1]], 1); add('dark', [xa + 19, a, z[0], xb - 19, a + 18, z[1]], 1); add('dark', [xa + 19, t - 18, z[0], xb - 19, t, z[1]], 1); } }
-    } else if (r.t === 'draw') { face('front'); const t = Math.min(h - 45, h < 220 ? 84 : 200), zd = Math.max(zb + 18, zc - 502); add('body', [fx0 + 37, a + 25, zd + 18, fx1 - 37, a + 43, zc - 12]); add('body', [fx0 + 37, a + 43, zd, fx1 - 37, a + 25 + t, zd + 18]); add('white', [fx0 + 20, a + 20, zd, fx0 + 37, a + 20 + t, zc - 12]); add('white', [fx1 - 37, a + 20, zd, fx1 - 20, a + 20 + t, zc - 12]); }
+      for (let j = 0; j < n; j++) { const xa = fx0 + sw * j, xb = xa + sw; face(c, xa, xb, n > 1 ? j % 2 ? 'R' : 'L' : cor ? side === 'L' ? 'R' : 'L' : r.hg); if (c === 'glass') { const a = fa, t = fb, z = [zf - .5, q.d + .5]; add('dark', [xa + 1.5, a, z[0], xa + 19, t, z[1]], 1); add('dark', [xb - 19, a, z[0], xb - 1.5, t, z[1]], 1); add('dark', [xa + 19, a, z[0], xb - 19, a + 18, z[1]], 1); add('dark', [xa + 19, t - 18, z[0], xb - 19, t, z[1]], 1); } }
+    } else if (r.t === 'draw') { face('front', fx0, fx1, 'L', 1); const t = Math.min(h - 45, h < 220 ? 84 : 200), zd = Math.max(zb + 18, zc - 502); add('body', [fx0 + 37, a + 25, zd + 18, fx1 - 37, a + 43, zc - 12]); add('body', [fx0 + 37, a + 43, zd, fx1 - 37, a + 25 + t, zd + 18]); add('white', [fx0 + 20, a + 20, zd, fx0 + 37, a + 20 + t, zc - 12]); add('white', [fx1 - 37, a + 20, zd, fx1 - 20, a + 20 + t, zc - 12]); }
     else if (r.t === 'open') shelf(r.sh);
     else if (r.t === 'slide') { const n = Math.max(2, Math.ceil(q.w / 1000)), mid = R(n / 2), xm = x0 + q.w * mid / n; add('body', [xm - T / 2, yb + T, zb, xm + T / 2, y1 - T, zc - 90]); shelf(r.sh, xm + T / 2); rod(x0 + T, xm); for (let j = 0; j < n; j++) { const z = j % 2 ? q.d - 70 : q.d - 30; add(j % 2 ? 'mirror' : 'front', [x0 + q.w * j / n - (j ? 12 : 0), yb + 10, z, x0 + q.w * (j + 1) / n + 12 * (j < n - 1), y1 - 10, z + 28], 1); } }
     else if (r.t === 'cold') { face('front'); add('steel', [x0 + 30, a + (nx ? 0 : 37), zb + 3, x1 - 30, b - (i && K.r[i - 1].t === 'cold' ? 0 : 22), zc]); }
@@ -197,7 +231,7 @@ export function parts(q) {
       const ov = r.t === 'oven', lo = ov ? a + (K.g === 'low' && !solo ? -3 : 0) : a + T, hi = b - (ov && K.g === 'tall' ? 6 : 3), H2 = hi - lo; add('steel', [x0 + (ov ? 20 : 30), lo + 2, ov ? 60 : Math.max(zb, zc - 270), x1 - (ov ? 20 : 30), hi - 2, zc]); add('steel', [x0 + 2, lo, zc, x1 - 2, hi, q.d]);
       if (ov) { add('dark', [x0 + 6, lo + 6, q.d, x1 - 6, hi - H2 * .19, q.d + 3]); add('dark', [x0 + q.w * .33, hi - H2 * .13, q.d, x1 - q.w * .33, hi - H2 * .06, q.d + 2]); add('steel', [x0 + 45, hi - H2 * .245, q.d + 32, x1 - 45, hi - H2 * .21, q.d + 48]); for (const x of [x0 + 45, x1 - 65]) add('steel', [x, hi - H2 * .245, q.d + 3, x + 20, hi - H2 * .21, q.d + 32]); }
       else { add('dark', [x0 + 20, lo + 20, q.d, x1 - 130, hi - 20, q.d + 3]); add('dark', [x1 - 105, lo + H2 * .6, q.d, x1 - 25, hi - 30, q.d + 2]); }
-    } else if (r.t === 'mach') face('front');
+    } else if (r.t === 'mach') face('front', fx0, fx1, 'L', 1);
     else if (r.t === 'hood') add('steel', [x0 + 20, a, 20, x1 - 20, b - 4, q.d + 30]);
     else if (r.t === 'fridge') { const c = a + Math.min(h, 2030) * .36, t = a + Math.min(h, 2030), m = (x0 + x1) / 2, w = Math.min(300, q.w / 2 - 22), z = Math.max(q.d + 164, 700); add('steel', [m - w, a + 5, 42, m + w, t, z - 60]); add('steel', [m - w, a + 40, z - 56, m + w, c - 4, z]); add('steel', [m - w, c + 4, z - 56, m + w, t, z]); add('dark', [m - w + 30, c - 40, z, m - w + 210, c - 22, z + 14]); add('dark', [m - w + 30, c + 22, z, m - w + 210, c + 40, z + 14]); add('body', [x0 + T, a, zb, x1 - T, a + 100, zb + T]); }
     else if (r.t === 'wash') { const c = (x0 + x1) / 2, w = Math.min(600, q.w - 40), t = Math.min(a + 850, b - 20); add('white', [c - w / 2, a + 10, 30, c + w / 2, t, q.d - 20]); add('dark', [c - 170, a + 250, q.d - 20, c + 170, a + 590, q.d - 8]); add('steel', [c - w / 2 + 20, t - 110, q.d - 20, c + w / 2 - 20, t - 25, q.d - 14]); }
@@ -233,8 +267,25 @@ export function spans(room, i, y0, y1, d, { self = false, min = 1, taken = [], h
   busy.forEach(([a, b]) => { free = free.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(z => z[1] - z[0] > .5)); });
   return free.map(([a, b]) => [Math.ceil(a - .01) + 0, Math.floor(b + .01)]).filter(z => z[1] - z[0] >= min);
 }
+// висота верхніх — одна на кімнату: uy — низ, uh — висота
+export const upY = room => num(room.uy) ? room.uy : UP_Y;
+const golaW = (room, k) => k === 'tf' && room.hnd === 'gola' ? 648 : KINDS[k].w;
+export function uppers(room) {
+  const l = mods(room).filter(q => q.K.g === 'up'), C = Math.min(...(l.length ? l.map(q => ceilAt(room, room.walls[q.i], q.x, q.x + q.w)) : room.walls.map(w => ceilAt(room, w, 0, wlen(w))))), y = l.length ? l[0].y : upY(room), h = l.length ? l[0].h : newMod(room, room.walls[0], 'u2').h;
+  return { n: l.length, y, h, top: R(C - y - h), C, mix: l.some(q => Math.abs(q.y - y) > .5 || Math.abs(q.h - h) > .5) };
+}
+// k: h — висота, y — низ, top — до стелі (низ лишається на місці). false — не влазить
+export function setUppers(room, k, v) {
+  const u = uppers(room), y = k === 'y' ? v : u.y, h = k === 'h' ? v : k === 'top' ? R(u.C - v - y) : u.h; if (h < 200 || y + h > u.C + .5) return false;
+  room.uy = y; room.uh = h; mods(room).forEach(q => { if (q.K.g === 'up') Object.assign(q.m, { y, h }); }); return true;
+}
+export const topGap = (room, q) => R(ceilAt(room, room.walls[q.i], q.x, q.x + q.w) - q.y - q.h);
+// ручки на всю кухню; вертикальна gola робить пенал холодильника ширшим на 48, як у базі
+export function setHandles(room, v) {
+  room.hnd = v; mods(room).filter(q => q.m.k === 'tf').forEach(q => { const was = [q.m.x, q.m.w], w = golaW(room, 'tf'); if (v === 'gola' ? q.w >= 648 : q.w !== 648) return; const atEnd = Math.abs(q.x + q.w - wlen(room.walls[q.i])) < 1; q.m.w = w; if (atEnd) q.m.x = q.x + q.w - w; const z = mods(room).find(o => o.m === q.m); if (clash(room, z).length || z.x < 0 || z.x + z.w > wlen(room.walls[q.i]) + .5) [q.m.x, q.m.w] = was; });
+}
 export function newMod(room, w, k, o = {}) {
-  const K = KINDS[k], m = { id: uid(), k, x: 0, y: K.y, w: K.w, h: K.h, d: K.d, ...o }; if (K.cor && !m.side) m.side = 'L';
+  const K = KINDS[k], up = K.g === 'up', m = { id: uid(), k, x: 0, y: up ? upY(room) : K.y, w: golaW(room, k), h: up && num(room.uh) ? room.uh : K.h, d: K.d, ...o }; if (K.cor && !m.side) m.side = 'L';
   const C = ceilAt(room, w, 0, wlen(w)); if (K.full) m.h = Math.min(2750, Math.floor(C - 20)); else if (m.y + m.h > C - 10 && K.tier !== 'low') m.h = Math.max(300, Math.floor(C - 20 - m.y));
   return m;
 }
@@ -300,11 +351,11 @@ function zone(a, b, pm, c = 0, big = 600) {
 function kitchenRow(room, idx, free, C) {
   const first = idx.filter(i => !C[i]?.start), order = []; (first.length ? first : idx.slice(0, 1)).forEach(i => { do { order.push(i); i = (i + 1) % room.walls.length; } while (C[i]?.start && !order.includes(i)); });
   let o = 0; const S = order.flatMap(i => free.get(i).map(f => { const z = { i, a: f[0], b: f[1], o, cl: C[i]?.start && f[0] === COR_OFF, cr: C[i]?.end && f[1] >= wlen(room.walls[i]) - COR_W - 1 }; o += f[1] - f[0] + 1000; return z; })); if (!S.length) return [];
-  const F = 600, near = (i, ...t) => t.map(k => spot(room, i, k)).find(v => v !== null) ?? null, V = (z, x) => z.o + x - z.a, tall = S.map(z => spans(room, z.i, 0, newMod(room, room.walls[z.i], 'tf').h, 597, { self: true, hard: 2060 })), solid = S.map(z => spans(room, z.i, 0, BASE_H, 597, { self: true, hard: Infinity })), fits = (j, x, w) => solid[j].some(g => g[0] <= x + 1 && g[1] >= x + w - 1), wall = order.map(i => [i, near(i, 'sewer', 'cold', 'hot'), near(i, 'gas', 'vent')]), water = wall.some(w => w[1] !== null), fire = wall.some(w => w[2] !== null);
+  const F = 600, FW = golaW(room, 'tf'), near = (i, ...t) => t.map(k => spot(room, i, k)).find(v => v !== null) ?? null, V = (z, x) => z.o + x - z.a, tall = S.map(z => spans(room, z.i, 0, newMod(room, room.walls[z.i], 'tf').h, 597, { self: true, hard: 2060 })), solid = S.map(z => spans(room, z.i, 0, BASE_H, 597, { self: true, hard: Infinity })), fits = (j, x, w) => solid[j].some(g => g[0] <= x + 1 && g[1] >= x + w - 1), wall = order.map(i => [i, near(i, 'sewer', 'cold', 'hot'), near(i, 'gas', 'vent')]), water = wall.some(w => w[1] !== null), fire = wall.some(w => w[2] !== null);
   const win = S.map(z => room.walls[z.i].items.filter(it => it.type === 'window').map(it => itemBox(room, room.walls[z.i], it)).filter(r => !r.draft.includes('x')));
   const all = S.flatMap((z, j) => { const L = z.b - z.a, [, at, g] = wall.find(w => w[0] === z.i), X = new Set([z.b - F]); if (L < F) return []; for (let x = z.a; x <= z.b - F; x += 50) X.add(x); [at, g].forEach(v => { if (v !== null) X.add(Math.max(z.a, Math.min(z.b - F, R(v - F / 2)))); });
     return [...X].map(x => ({ j, z, x, v: V(z, x), sink: (!water ? 0 : at === null ? 6000 : Math.abs(x + F / 2 - at) * 3) + (fits(j, x, F) ? 0 : 500), bad: !fits(j, x, F), hob: (!fire ? 0 : g === null ? 3000 : Math.abs(x + F / 2 - g) * 2) + (win[j].some(r => r.x < x + F - 20 && r.x + r.w > x + 20) ? 800 : 0) })); });
-  const ok = v => v === 0 || v >= 150, ends = S.flatMap((z, j) => z.b - z.a < F ? [] : [-1, 1].map(s => ({ j, z, s, x: s < 0 ? z.a : z.b - F })).filter(e => !(e.s < 0 ? z.cl : z.cr) && tall[j].some(g => g[0] <= e.x + 1 && g[1] >= e.x + F - 1)));
+  const ok = v => v === 0 || v >= 150, ends = S.flatMap((z, j) => z.b - z.a < FW ? [] : [-1, 1].map(s => ({ j, z, s, x: s < 0 ? z.a : z.b - FW })).filter(e => !(e.s < 0 ? z.cl : z.cr) && tall[j].some(g => g[0] <= e.x + 1 && g[1] >= e.x + FW - 1)));
   let best = { c: Infinity };
   for (const dir of [1, -1]) {
     // dir = 1 — зліва направо; відстань рахуємо в напрямку ходу
@@ -312,7 +363,7 @@ function kitchenRow(room, idx, free, C) {
     for (const fr of [null, ...ends.filter(e => e.s === -dir)]) {
       const c0 = (dir < 0 ? 40 : 0) + (fr ? 300 * (dir > 0 ? fr.j : S.length - 1 - fr.j) : 7000), fv = fr && { ...fr, v: V(fr.z, fr.x) };
       for (const sk of all) {
-        const g1 = fv && dist(fv, sk), same = fv && fv.j === sk.j; if (fv && g1 < (same ? ZONE : 0) || !same && !ok(edge(sk, -dir))) continue;
+        const g1 = fv && dist(fv, sk) - (dir > 0 ? FW - F : 0), same = fv && fv.j === sk.j; if (fv && g1 < (same ? ZONE : 0) || !same && !ok(edge(sk, -dir))) continue;
         const c1 = c0 + sk.sink + Math.max(0, same ? g1 - ZONE : edge(sk, -dir)) * .5; if (c1 >= best.c) continue;
         for (const hb of [null, ...all]) {
           if (!hb) { const c = c1 + 20000; if (c < best.c && ok(edge(sk, dir))) best = { c, fr, sk, hb, dir }; continue; }
@@ -324,7 +375,7 @@ function kitchenRow(room, idx, free, C) {
   }
   const total = S.reduce((s, z) => s + z.b - z.a, 0); let c = 0, pm = total > 1900;
   return S.map((z, j) => {
-    const l = [['tf', best.fr], ['sink', best.sk], ['oven', best.hb]].filter(([, q]) => q && q.j === j).map(([k, q]) => ({ k, x: q.x, w: F })).sort((p, q) => p.x - q.x), out = [...l], G = []; let x = z.a; l.forEach((q, n) => { G.push([x, q.x, l[n - 1]?.k, q.k]); x = q.x + F; }); G.push([x, z.b, l[l.length - 1]?.k, null]);
+    const l = [['tf', best.fr], ['sink', best.sk], ['oven', best.hb]].filter(([, q]) => q && q.j === j).map(([k, q]) => ({ k, x: q.x, w: k === 'tf' ? FW : F })).sort((p, q) => p.x - q.x), out = [...l], G = []; let x = z.a; l.forEach((q, n) => { G.push([x, q.x, l[n - 1]?.k, q.k]); x = q.x + q.w; }); G.push([x, z.b, l[l.length - 1]?.k, null]);
     // посудомийка — одразу за мийкою, з боку варильної
     G.forEach(([a, b, p, q]) => { const side = p === 'sink' && best.dir > 0 ? -1 : q === 'sink' && best.dir < 0 ? 1 : 0, at = side < 0 ? a : b - 600, sd = pm && (fits(j, at, 600) || fits(j, side < 0 ? a : b - 450, 450)) ? side : 0, t = zone(a, b, sd, c, fits(j, at, 600) ? 600 : 450); if (t.some(m => m.k === 'pm')) pm = false; c += t.length; out.push(...t); });
     return { i: z.i, l: out };
@@ -333,7 +384,7 @@ function kitchenRow(room, idx, free, C) {
 // де на стіні вода, газ, витяжка; ряд — ближче до каналізації
 const spot = (room, i, ...t) => { for (const k of t) for (const it of room.walls[i].items) if (it.type === k && num(it.x)) { const r = resolve(room, room.walls[i], it); return r.x + r.w / 2; } return null; };
 export function autofill(room, idx, what) {
-  idx = [...idx].sort((a, b) => a - b); if (!idx.length) return; idx.forEach(i => { room.walls[i].mods = []; });
+  const UY = upY(room); idx = [...idx].sort((a, b) => a - b); if (!idx.length) return; idx.forEach(i => { room.walls[i].mods = []; });
   const n = room.walls.length, put = (i, a) => a.forEach(o => room.walls[i].mods.push(newMod(room, room.walls[i], o.k, o))), biggest = l => [...l].sort((p, q) => q[1] - q[0] - p[1] + p[0])[0];
   const wet = idx.find(i => spot(room, i, 'sewer', 'cold', 'hot') !== null);
   if (what === 'ward') { idx.forEach(i => { const h = newMod(room, room.walls[i], 'wd').h; spans(room, i, 0, h, 600, { min: 300 }).forEach(([a, b]) => put(i, run(a, b, [], FILL.ward, 200))); }); return; }
@@ -355,11 +406,11 @@ export function autofill(room, idx, what) {
   kitchenRow(room, idx, free, C).forEach(({ i, l }) => put(i, l));
   // верх повторює низ: витяжка над варильною, сушка над мийкою
   idx.forEach(i => {
-    const w = room.walls[i], h = newMod(room, w, 'u2').h, L = wlen(w), y1 = UP_Y + h; if (UP_Y + 300 > ceilAt(room, w, 0, L)) return;
-    if (C[i]?.end && spans(room, i, UP_Y, y1, 338, { self: true }).some(f => f[1] > L - 2 && f[1] - f[0] >= 700) && spans(room, (i + 1) % n, UP_Y, y1, 338, { self: true }).some(f => f[0] < 2 && f[1] >= 700)) put(i, [{ k: 'ucor', x: Math.floor(L - 700), w: 700, side: 'R' }]);
+    const w = room.walls[i], h = newMod(room, w, 'u2').h, L = wlen(w), y1 = UY + h; if (UY + 300 > ceilAt(room, w, 0, L)) return;
+    if (C[i]?.end && spans(room, i, UY, y1, 338, { self: true }).some(f => f[1] > L - 2 && f[1] - f[0] >= 700) && spans(room, (i + 1) % n, UY, y1, 338, { self: true }).some(f => f[0] < 2 && f[1] >= 700)) put(i, [{ k: 'ucor', x: Math.floor(L - 700), w: 700, side: 'R' }]);
   });
-  idx.forEach(i => { const w = room.walls[i], h = newMod(room, w, 'u2').h; if (UP_Y + 300 > ceilAt(room, w, 0, wlen(w))) return; const lowm = w.mods.filter(m => KINDS[m.k].top), A = Math.min(...lowm.map(m => m.x)), Z = Math.max(...lowm.map(m => m.x + m.w));
-    spans(room, i, UP_Y, UP_Y + h, 338, { self: true, min: 250 }).forEach(([a, b]) => { a = Math.max(a, a > 340 || !C[i]?.start ? A : 0); b = Math.min(b, Z); if (b - a < 250) return; const over = lowm.filter(m => ['oven', 'sink'].includes(m.k) && m.x >= a - 1 && m.x + m.w <= b + 1).map(m => ({ k: m.k === 'oven' ? 'hood' : 'us2', at: m.x + m.w / 2, w: 600 })); put(i, run(a, b, over, FILL.up, 250)); }); });
+  idx.forEach(i => { const w = room.walls[i], h = newMod(room, w, 'u2').h; if (UY + 300 > ceilAt(room, w, 0, wlen(w))) return; const lowm = w.mods.filter(m => KINDS[m.k].top), A = Math.min(...lowm.map(m => m.x)), Z = Math.max(...lowm.map(m => m.x + m.w));
+    spans(room, i, UY, UY + h, 338, { self: true, min: 250 }).forEach(([a, b]) => { a = Math.max(a, a > 340 || !C[i]?.start ? A : 0); b = Math.min(b, Z); if (b - a < 250) return; const over = lowm.filter(m => ['oven', 'sink'].includes(m.k) && m.x >= a - 1 && m.x + m.w <= b + 1).map(m => ({ k: m.k === 'oven' ? 'hood' : 'us2', at: m.x + m.w / 2, w: 600 })); put(i, run(a, b, over, FILL.up, 250)); }); });
 }
 
 // прилипання під час перетягування
@@ -389,6 +440,8 @@ export function kitchenLine(room) {
     const hs = [...new Set(a.filter(q => !q.K.free).map(q => R(q.h)))]; if (u && hs.length > 1) notes.push(`${W}: верхні різної висоти, скрипт візьме ${hs[0]}`); if (!u && a.some(q => q.K.top && Math.abs(q.h - BASE_H) > 1)) notes.push(`${W}: нижні у скрипті завжди ${BASE_H} мм заввишки`);
     rows.push(`${u ? 'верх ' : ''}${W} ${L}${u && hs.length ? ' h' + hs[0] : ''}: ${s.join(', ')}`);
   });
+  if (all.some(q => q.K.g === 'up' && Math.abs(q.y - UP_Y) > 1)) notes.push(`Низ верхніх у скрипті завжди ${UP_Y} від підлоги, тут інакше`);
+  if (room.hnd === 'gola') notes.push('У вікні скрипта вибери «Gola Ferro Fiori»'); else if (room.hnd) notes.push('Накладні ручки рядком не передаються, постав їх у БАЗИСі');
   return { line: rows.join('; '), notes: [...new Set(notes)] };
 }
 // «Навісна тумба»: ШxВxГ і що в ній
