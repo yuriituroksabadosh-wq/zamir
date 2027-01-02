@@ -1,7 +1,8 @@
 // 3D кімнати із заміру: власний маленький WebGL без бібліотек, щоб працювало без інтернету.
-import { layout, wlen, hAt, wname, color, floorT } from './geo.js';
+import { layout, wlen, hAt, wname, floorT, resolve, exportItems } from './geo.js';
 import { topGroups, topGeo } from './top.js';
 import * as M from './mods.js';
+import { plan, shape, runPath, RGB, MED } from './comm.js';
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 export const MAT = { body: '#efe7d8', back: '#ddd2bd', front: '#8fa398', plinth: '#4a4239', top: '#b98d5a', steel: '#b9bec2', dark: '#24211e', handle: '#3a332a', white: '#fafaf7', glass: '#a9cbd6', mirror: '#c9dde4', floor: '#d9c7a6', wall: '#f7f2e8', edge: '#4a4239', sel: '#c9a46a', bad: '#d2564a' };
 const C = Object.fromEntries(Object.entries(MAT).map(([k, v]) => [k, hex(v)]));
@@ -48,7 +49,7 @@ export function build(room, { sel = '', fronts = true, bad = new Set() } = {}) {
   const bx = (k, s, b, col, o) => S.prism(k, [[b[0], b[2]], [b[3], b[2]], [b[3], b[5]], [b[0], b[5]]].map(p => M.local(s, ...p)), b[1], b[4], col, o);
   room.walls.forEach((w, i) => {
     const s = lay.segs[i], k = 'w' + i, L = s.L, H = x => hAt(room, w, x) - F, P = (x, y, z = 0) => { const q = M.local(s, x, z); return [q[0], y, q[1]]; };
-    const its = w.items.map(it => ({ it, r: M.itemBox(room, w, it) })), cuts = its.filter(({ r }) => r.kind === 'cut').map(({ it, r }) => ({ it, x0: Math.max(0, r.x), x1: Math.min(L, r.x + r.w), y0: Math.max(0, r.y), y1: r.y + r.h, d: it.type === 'niche' ? r.d || 100 : s.t })).filter(c => c.x1 > c.x0 && c.y1 > c.y0);
+    const cuts = w.items.map(it => ({ it, r: M.itemBox(room, w, it) })).filter(({ r }) => r.kind === 'cut').map(({ it, r }) => ({ it, x0: Math.max(0, r.x), x1: Math.min(L, r.x + r.w), y0: Math.max(0, r.y), y1: r.y + r.h, d: it.type === 'niche' ? r.d || 100 : s.t })).filter(c => c.x1 > c.x0 && c.y1 > c.y0);
     // стіна смугами між краями прорізів
     const X = [...new Set([0, L, ...cuts.flatMap(c => [c.x0, c.x1])])].sort((a, b) => a - b);
     for (let j = 0; j < X.length - 1; j++) {
@@ -63,14 +64,6 @@ export function build(room, { sel = '', fronts = true, bad = new Set() } = {}) {
       if (c.it.type === 'window') { bk(-c.d * .7, hex('#bfe0ee')); const m = (c.x0 + c.x1) / 2, f = (a, b) => S.line(k, P(a[0], a[1], -c.d * .65), P(b[0], b[1], -c.d * .65)); f([m, c.y0], [m, c.y1]); if (c.it.d) bx(k, s, [c.x0 - 30, c.y0 - 30, 0, c.x1 + 30, c.y0, c.it.d], C.white); }
       else if (c.it.type === 'door') { bk(-c.d * .5, hex('#c8a878')); bx(k, s, [c.x1 - 90, 950, -c.d * .5, c.x1 - 60, 1080, -c.d * .5 + 40], C.handle); } else if (c.it.type === 'niche') bk(-c.d, C.back);
     });
-    its.forEach(({ it, r }) => {
-      if (it.type === 'top' || r.kind === 'cut' || r.draft.includes('x')) return; const c = hex(color(it));
-      if (r.pts) { r.pts.slice(1).forEach((p, j) => { const q = r.pts[j], e = r.d / 2; bx('m', s, [Math.min(p[0], q[0]) - e, Math.min(p[1], q[1]) - e - F, r.z, Math.max(p[0], q[0]) + e, Math.max(p[1], q[1]) + e - F, r.z + r.d], c, { edge: false }); }); return; }
-      if (r.kind === 'box' && r.round) { const e = r.w / 2; S.prism('m', Array.from({ length: 14 }, (_, j) => M.local(s, r.x + e + e * Math.cos(j * Math.PI / 7), r.z + e + e * Math.sin(j * Math.PI / 7))), Math.max(0, r.y), r.y + r.h, c); return; }
-      // виводи трохи більші, щоб їх було видно здалеку
-      const g = r.kind === 'point' ? Math.max(0, (60 - r.w) / 2) : 0, pt = r.kind === 'point';
-      bx(pt ? k : 'm', s, [r.x - g, Math.max(0, r.y - g), r.z, r.x + r.w + g, r.y + r.h + g, r.z + Math.max(r.d, pt ? 25 : 5)], ['column', 'beam'].includes(it.type) ? hex('#e9e0ce') : c);
-    });
   });
   topGroups(room).forEach(g => topGeo(room, g).P.forEach(p => { if (!p.bad) S.prism('m', p.pts, p.g.top - p.g.r.h - F, p.g.top - F, C.top); }));
   M.counters(room).forEach(c => bx('m', lay.segs[c.i], [c.x0, c.y, 0, c.x1, c.y + M.TOP_T, c.d], C.top));
@@ -79,6 +72,41 @@ export function build(room, { sel = '', fronts = true, bad = new Set() } = {}) {
     M.parts(q).forEach(p => { if (p.f && !fronts) return; const gl = p.c === 'glass' && p.f; let c = C[p.c] || C.body; if (p.f && p.c !== 'handle') c = er ? C.bad : on ? C.sel : c; else if (on && !fronts && p.c === 'body') c = C.sel; bx(gl ? 'glass' : 'm', s, p.b, c, { al: gl ? .45 : 1 }); });
   });
   return S.g;
+}
+
+// ---------- комунікації: справжні моделі з бази на тих самих місцях, куди їх ставить імпорт у БАЗИС
+// світло для дрібних деталей: лице найясніше, скоси й боки темніші
+const glow = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return .7 + .3 * Math.abs(z) / l + .17 * Math.abs(y) / l; };
+export function buildComm(room) {
+  const g = new Map(), get = k => { if (!g.has(k)) g.set(k, { t: [], l: [] }); return g.get(k); }, lay = layout(room);
+  room.walls.forEach((w, i) => {
+    const s = lay.segs[i], P = (x, y, z) => { const q = M.local(s, x, z); return [q[0], y, q[1]]; };
+    const put = (a, p, c, k) => a.push(p[0], p[1], p[2], 0, 0, 0, Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k), 1);
+    const tri = (G, a, b, c, col) => { const u = b.map((v, j) => v - a[j]), v = c.map((z, j) => z - a[j]), k = glow(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]); for (const p of [a, b, c]) put(G.t, P(...p), col, k); };
+    const line = (G, a, b, col) => { put(G.l, P(...a), col, 1); put(G.l, P(...b), col, 1); };
+    const box = (G, [x0, y0, x1, y1], z0, z1, col) => { const V = [0, 1, 2, 3, 4, 5, 6, 7].map(j => [j & 1 ? x1 : x0, j & 2 ? y1 : y0, j & 4 ? z1 : z0]), e = col.map(v => v * .62); [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]].forEach(f => { tri(G, V[f[0]], V[f[1]], V[f[2]], col); tri(G, V[f[0]], V[f[2]], V[f[3]], col); }); [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(f => line(G, V[f[0]], V[f[1]], e)); };
+    // труба вздовж ламаної, гладка: колір іде по колу плавно
+    const tube = (G, path, r, col, N = 14) => {
+      const U = path.map((p, j) => { const a = path[Math.max(0, j - 1)], b = path[Math.min(path.length - 1, j + 1)], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1; return d.map(v => v / l); });
+      const ring = path.map((p, j) => { const t = U[j], e1 = Math.abs(t[2]) > .9 ? [1, 0, 0] : [-t[1], t[0], 0], l = Math.hypot(...e1), a = e1.map(v => v / l), b = [t[1] * a[2] - t[2] * a[1], t[2] * a[0] - t[0] * a[2], t[0] * a[1] - t[1] * a[0]]; return Array.from({ length: N }, (_, n) => { const q = n * 2 * Math.PI / N, v = a.map((x, h) => x * Math.cos(q) + b[h] * Math.sin(q)); return { p: P(p[0] + v[0] * r, p[1] + v[1] * r, p[2] + v[2] * r), k: .62 + .42 * Math.max(0, v[2] * .75 + v[1] * .5 + v[0] * .25) }; }); });
+      for (let j = 0; j < ring.length - 1; j++) for (let n = 0; n < N; n++) { const a = ring[j][n], b = ring[j][(n + 1) % N], c = ring[j + 1][(n + 1) % N], d = ring[j + 1][n]; for (const q of [a, b, c, a, c, d]) put(G.t, q.p, col, q.k); }
+      for (const j of [0, ring.length - 1]) { const c = P(...path[j]); for (let n = 0; n < N; n++) { put(G.t, c, col, .8); put(G.t, ring[j][n].p, col, .8); put(G.t, ring[j][(n + 1) % N].p, col, .8); } }
+    };
+    const disc = (G, q, col) => { const [x, y, r, r2] = q.r, N = 24, at = (n, R, z) => [x + R * Math.cos(n * 2 * Math.PI / N), y + R * Math.sin(n * 2 * Math.PI / N), z], z1 = q.k + q.t; for (let n = 0; n < N; n++) { const A = R => at(n, R, z1), B = R => at(n + 1, R, z1); if (r2) { tri(G, A(r), B(r), B(r2), col); tri(G, A(r), B(r2), A(r2), col); tri(G, A(r2), B(r2), at(n + 1, r2, q.k), col); tri(G, A(r2), at(n + 1, r2, q.k), at(n, r2, q.k), col); } else tri(G, [x, y, z1], A(r), B(r), col); tri(G, A(r), B(r), at(n + 1, r, q.k), col); tri(G, A(r), at(n + 1, r, q.k), at(n, r, q.k), col); } };
+    exportItems(room, w).forEach((it, n) => {
+      const src = w.items.filter(t => t.type !== 'top')[n], p = plan(it); if (p.as === 'cut' || resolve(room, w, src).draft.includes('x')) return;
+      const G = get(it.kind === 'point' ? 'w' + i : 'm'), col = (RGB[it.type] || RGB.other).map(v => v / 255), one = q => q.r ? disc(G, q, q.c.map(v => v / 255)) : box(G, q.b, q.k, q.k + q.t, q.c.map(v => v / 255));
+      if (p.as === 'run') { const o = runPath(it.pts, it.dia).map(q => [q[0], q[1], it.z + it.dia / 2]); if (o.length) tube(G, o, it.dia / 2, (MED[it.med] || MED.other).map(v => v / 255)); return; }
+      if (p.as === 'model') {
+        if (p.hole) one(p.hole); const X = p.ax;
+        p.at.forEach(o => shape(p.k).forEach(q => { const at = j => { const a = q.v[j * 3] / 10, b = q.v[j * 3 + 1] / 10, c = q.v[j * 3 + 2] / 10; return [0, 1, 2].map(h => o[h] + X[0][h] * a + X[1][h] * b + X[2][h] * c); }, e = q.c.map(v => v * .66); for (let j = 0; j < q.f.length; j += 3) tri(G, at(q.f[j]), at(q.f[j + 1]), at(q.f[j + 2]), q.c); for (let j = 0; j < q.e.length; j += 2) line(G, at(q.e[j]), at(q.e[j + 1]), e); })); return;
+      }
+      if (p.as === 'kit') { p.q.forEach(one); return; }
+      if (it.kind === 'box' && it.round) { const c = [it.x + it.w / 2, it.z + it.w / 2]; tube(G, [[c[0], it.y, c[1]], [c[0], it.y + it.h, c[1]]], it.w / 2, col, 20); return; }
+      if (it.round) disc(G, { r: [it.x + it.w / 2, it.y + it.h / 2, it.w / 2], k: it.z || 0, t: Math.max(it.d, 5) }, col); else box(G, [it.x, it.y, it.x + it.w, it.y + it.h], it.z || 0, (it.z || 0) + Math.max(it.d, 1), col);
+    });
+  });
+  return g;
 }
 
 // ---------- матриці
@@ -92,11 +120,12 @@ const FS = 'precision mediump float;varying vec4 v;void main(){gl_FragColor=v;}'
 
 export function create(h) {
   const el = document.createElement('div'); el.className = 'v3'; el.innerHTML = '<canvas class="gl" role="img" aria-label="3D огляд кімнати"></canvas><canvas class="ov" aria-hidden="true"></canvas>';
-  const cv = el.firstChild, ov = el.lastChild; let gl = null, prog, loc, buf = [], room = null, opt = {}, lay = null, all = [], cam = { yaw: .5, pitch: .5, dist: 6000, at: [0, 1000, 0] }, W = 1, H = 1, raf = 0, mat = null, eye = [0, 0, 0], ax = null;
+  const cv = el.firstChild, ov = el.lastChild; let gl = null, prog, loc, buf = [], com = [], cKey = '', room = null, opt = {}, lay = null, all = [], cam = { yaw: .5, pitch: .5, dist: 6000, at: [0, 1000, 0] }, W = 1, H = 1, raf = 0, mat = null, eye = [0, 0, 0], ax = null;
   const init = () => {
     gl = cv.getContext('webgl', { antialias: true, alpha: false }); if (!gl) return false;
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
     prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl = null; return false; }
+    com = []; cKey = '';
     loc = { p: gl.getAttribLocation(prog, 'p'), c: gl.getAttribLocation(prog, 'c'), m: gl.getUniformLocation(prog, 'm'), e: gl.getUniformLocation(prog, 'e') }; buf = []; return true;
   };
   const ok = init();
@@ -106,7 +135,9 @@ export function create(h) {
   const up = a => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, pack(a), gl.STATIC_DRAW); return { b, n: a.length / 10 }; };
   function set(r, o = {}) {
     room = r; opt = o; lay = layout(r); all = M.mods(r); if (!gl) return;
-    buf.forEach(x => { gl.deleteBuffer(x.t.b); gl.deleteBuffer(x.l.b); }); buf = [...build(r, o)].map(([k, v]) => ({ k, t: up(v.t), l: up(v.l) })).sort((a, b) => (a.k === 'glass') - (b.k === 'glass')); draw();
+    buf.forEach(x => { gl.deleteBuffer(x.t.b); gl.deleteBuffer(x.l.b); }); buf = [...build(r, o)].map(([k, v]) => ({ k, t: up(v.t), l: up(v.l) })).sort((a, b) => (a.k === 'glass') - (b.k === 'glass'));
+    // моделі комунікацій важкі: перебудовуємо, лише коли змінилась сама кімната, а не модулі
+    const key = JSON.stringify([r.h, r.fl, r.closed, r.diag, r.walls.map(({ mods, ...w }) => w)]); if (key !== cKey) { cKey = key; com.forEach(x => { gl.deleteBuffer(x.t.b); gl.deleteBuffer(x.l.b); }); com = [...buildComm(r)].map(([k, v]) => ({ k, t: up(v.t), l: up(v.l) })); } draw();
   }
   function bounds() { const p = floorPoly(room, lay), x = p.map(a => a[0]), z = p.map(a => a[1]); return [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)]; }
   // вигляди: кут кімнати, прямо на стіну, зверху
@@ -131,7 +162,7 @@ export function create(h) {
     gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.93, .9, .84, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.useProgram(prog); gl.uniformMatrix4fv(loc.m, false, mat);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const go = (v, mode, e) => { if (!v.n) return; gl.bindBuffer(gl.ARRAY_BUFFER, v.b); gl.enableVertexAttribArray(loc.p); gl.enableVertexAttribArray(loc.c); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(loc.c, 4, gl.FLOAT, false, 28, 12); gl.uniform1f(loc.e, e); gl.drawArrays(mode, 0, v.n); };
-    buf.forEach(b => { if (b.k[0] === 'w' && !faces(+b.k.slice(1))) return; go(b.t, gl.TRIANGLES, 0); go(b.l, gl.LINES, .00007); });
+    [...com, ...buf].forEach(b => { if (b.k[0] === 'w' && !faces(+b.k.slice(1))) return; go(b.t, gl.TRIANGLES, 0); go(b.l, gl.LINES, .00007); });
     labels();
   }
   const proj = p => { const q = p.map(v => v / 1000), w = mat[3] * q[0] + mat[7] * q[1] + mat[11] * q[2] + mat[15]; return w <= .05 ? null : [((mat[0] * q[0] + mat[4] * q[1] + mat[8] * q[2] + mat[12]) / w + 1) / 2 * W, (1 - (mat[1] * q[0] + mat[5] * q[1] + mat[9] * q[2] + mat[13]) / w) / 2 * H]; };

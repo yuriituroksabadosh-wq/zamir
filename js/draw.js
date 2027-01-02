@@ -1,4 +1,5 @@
-import { layout, resolve, TYPES, wname, wlen, hAt, itemName, color, cornerAngle, roomH } from './geo.js';
+import { layout, resolve, TYPES, wname, wlen, hAt, itemName, color, cornerAngle, roomH, floorT, exportItems } from './geo.js';
+import { plan as comm, shape } from './comm.js';
 import { topGeo, topGroups, touch, cutF, cutName as cutLabel } from './top.js';
 const num = v => v !== null && v !== undefined;
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,22 +66,29 @@ export function elev(room, i, { sel = '', link = true } = {}) {
   const busy = [], free = (x, y, bw, bh) => !busy.some(b => Math.abs(b[0] - x) < (b[2] + bw) / 2 && Math.abs(b[1] - y) < (b[3] + bh) / 2);
   const put = (spots, bw, bh) => { const p = spots.find(q => free(q[0], q[1], bw, bh)) || spots[0]; busy.push([p[0], p[1], bw, bh]); return p; };
   const text = (p, s, size, cls, rot = 0) => `<text transform="translate(${n1(p[0])} ${n1(p[1])})${rot ? ` rotate(${rot})` : ''}" font-size="${n1(size)}" class="${cls}" dy=".35em">${s}</text>`;
+  const F = floorT(room), el = exportItems(room, w), ex = new Map(w.items.filter(t => t.type !== 'top').map((t, k) => [t, el[k]]));
   const list = w.items.map(it => ({ it, r: resolve(room, w, it) })).sort((a, b) => (a.r.kind === 'point') - (b.r.kind === 'point') || b.r.w * b.r.h - a.r.w * a.r.h);
   const arrow = (xa, ya, xb, yb) => `<path d="M${n1(xa)} ${n1(ya)}L${n1(xb)} ${n1(yb)}" class="dim"/><circle cx="${n1(xa)}" cy="${n1(ya)}" r="${n1(fs * .1)}" class="dimd"/><circle cx="${n1(xb)}" cy="${n1(yb)}" r="${n1(fs * .1)}" class="dimd"/>`;
   list.forEach(({ it, r }) => {
     const c = color(it), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     if (r.pts) {
       const q = r.pts.map(p => n1(p[0]) + ',' + Y(p[1])).join(' '), sw = n1(Math.max(r.d, fs * .22));
-      o += `<polyline points="${q}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"${it.id === sel ? '' : ' stroke-opacity=".75"'}${r.draft.length ? ' stroke-dasharray="60 40"' : ''}/><circle cx="${n1(r.pts[0][0])}" cy="${Y(r.pts[0][1])}" r="${n1(Math.max(r.d * .7, fs * .26))}" fill="#fff" stroke="${c}" stroke-width="${n1(fs * .1)}"/>`;
+      o += `<polyline points="${q}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"${it.id === sel ? '' : ' stroke-opacity=".75"'}${r.draft.length ? ' stroke-dasharray="60 40"' : ''}/><polyline points="${q}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="${n1(Math.max(r.d, fs * .22) * .28)}" stroke-linejoin="round"/><circle cx="${n1(r.pts[0][0])}" cy="${Y(r.pts[0][1])}" r="${n1(Math.max(r.d * .7, fs * .26))}" fill="#fff" stroke="${c}" stroke-width="${n1(fs * .1)}"/>`;
       (it.segs || []).forEach((s, k) => { const a = r.pts[k], b = r.pts[k + 1], v = s.d === 'U' || s.d === 'D', m = [(a[0] + b[0]) / 2, H - (a[1] + b[1]) / 2], g = fs * .62, t = s.l === null ? '?' : String(n1(s.l)), bw = t.length * fs * .42; labels += text(put(v ? [[m[0] + g, m[1]], [m[0] - g, m[1]]] : [[m[0], m[1] - g], [m[0], m[1] + g]], v ? fs * .75 : bw, v ? bw : fs * .75), t, fs * .72, 'dt' + (s.l === null ? ' q' : ''), v ? -90 : 0); });
       if (link) hits += `<polyline points="${q}" fill="none" stroke="transparent" stroke-width="${n1(fs * 1.5)}" data-go="i/${it.id}" role="button" tabindex="0" aria-label="${esc(itemName(it))}"/>`;
       return;
     }
     const st = `fill="${r.kind === 'cut' ? '#fff' : c}" ${r.kind === 'box' ? 'fill-opacity=".28"' : ''} stroke="${c}" class="it${it.id === sel ? ' on' : ''}"${r.draft.length ? ' stroke-dasharray="30 24"' : ''}`;
-    if (r.kind === 'point' && r.round) o += `<circle cx="${n1(cx)}" cy="${Y(cy)}" r="${n1(Math.max(r.w / 2, fs * .24))}" ${st}/>`;
+    // модель із бази малюємо її справжніми лініями
+    const pl = ex.get(it) && comm(ex.get(it));
+    if (pl?.as === 'model') {
+      const X = pl.ax; o += `<rect x="${n1(r.x)}" y="${Y(r.y + r.h)}" width="${n1(r.w)}" height="${n1(r.h)}" ${st.replace(/fill-opacity="[^"]*"/, '')} fill-opacity=".13"/>`; if (r.kind === 'point' && r.round && r.w < fs * .48) o += `<circle cx="${n1(cx)}" cy="${Y(cy)}" r="${n1(fs * .24)}" fill="${c}" fill-opacity=".25"/>`;
+      let q = ''; pl.at.forEach(p => shape(pl.k).forEach(m => { const at = j => { const a = m.v[j * 3] / 10, b = m.v[j * 3 + 1] / 10, e = m.v[j * 3 + 2] / 10; return Math.round(p[0] + X[0][0] * a + X[1][0] * b + X[2][0] * e) + ' ' + Math.round(H - F - p[1] - X[0][1] * a - X[1][1] * b - X[2][1] * e); }; for (let j = 0; j < m.e.length; j += 2) { const a = at(m.e[j]), b = at(m.e[j + 1]); if (a !== b) q += `M${a}L${b}`; } }));
+      o += `<path d="${q}" fill="none" stroke="${c}" stroke-width="${n1(fs * .035)}"/>`;
+    } else if (r.kind === 'point' && r.round) o += `<circle cx="${n1(cx)}" cy="${Y(cy)}" r="${n1(Math.max(r.w / 2, fs * .24))}" ${st}/>`;
     else o += `<rect x="${n1(r.x)}" y="${Y(r.y + r.h)}" width="${n1(r.w)}" height="${n1(r.h)}" ${st}/>`;
     if (it.type === 'window') o += `<path d="M${n1(cx)} ${Y(r.y)}V${Y(r.y + r.h)}" stroke="${c}" class="thin"/>`;
-    if (it.gang) for (let k = 0; k < it.gang; k++) { const q = 40 + 71 * k; o += `<circle cx="${n1(it.vert ? cx : r.x + q)}" cy="${Y(it.vert ? r.y + q : cy)}" r="24" fill="#fff"/>`; }
+    if (it.gang && pl?.as !== 'model') for (let k = 0; k < it.gang; k++) { const q = 40 + 71 * k; o += `<circle cx="${n1(it.vert ? cx : r.x + q)}" cy="${Y(it.vert ? r.y + q : cy)}" r="24" fill="#fff"/>`; }
     if (r.kind === 'point') busy.push([cx, H - cy, Math.max(r.w, fs * .5), Math.max(r.h, fs * .5)]);
     const hx = Math.max(r.w, fs * 1.6), hy = Math.max(r.h, fs * 1.6);
     if (link) hits += `<rect x="${n1(cx - hx / 2)}" y="${n1(+Y(cy) - hy / 2)}" width="${n1(hx)}" height="${n1(hy)}" fill="transparent" data-go="i/${it.id}" role="button" tabindex="0" aria-label="${esc(itemName(it))}"/>`;

@@ -38,11 +38,15 @@ export const TYPES = {
 
 // моделі з папки «Комунікації»: ключ → назва, g — скільки місць. Файли до ключів знає скрипт БАЗИСу
 export const MODELS = {
-  switch: [['sw1', 'Вимикач одинарний', 1], ['sw2', 'Вимикач подвійний', 1], ['swr1', 'Вимикач + розетка', 2], ['swr2', 'Вимикач + 2 розетки', 3], ['swr3', 'Вимикач + 3 розетки', 4]],
+  socket: [['so1usb', 'Розетка + USB', 2], ['so2usb', '2 розетки + USB', 3], ['sousb', 'USB A+C', 1], ['hob', 'Вивід кабелю під плиту', 1]],
+  switch: [['sw1', 'Вимикач одинарний', 1], ['sw2', 'Вимикач подвійний', 1], ['sw3', 'Вимикач потрійний', 1], ['swp', 'Вимикач прохідний', 1], ['swr1', 'Вимикач + розетка', 2], ['sw2r', 'Подвійний вимикач + розетка', 2], ['swr2', 'Вимикач + 2 розетки', 3], ['swr3', 'Вимикач + 3 розетки', 4]],
+  cable: [['wire', 'Провід зі стіни'], ['hob', 'Рамка під плиту']],
   sewer: [['pipe45', 'Труба 50, відвід 45°'], ['wset', 'Комплект: труба 50 і два крани']],
+  gas: [['gas12', 'Кран газовий 1/2'], ['gas34', 'Кран газовий 3/4'], ['gas1', 'Кран газовий 1']],
+  vent: [['vent100', 'Пластина Ø100'], ['vent125', 'Пластина Ø125'], ['vent150', 'Пластина Ø150']],
   meter: [['gasm', 'Газовий лічильник з трубами']],
   boiler: [['baxi', 'Котел Baxi'], ['baxi410', 'Котел Baxi 410'], ['ewh50', 'Бойлер Electrolux EWH 50']],
-  radiator: [['rad', 'Радіатор']],
+  radiator: [['rad', 'Радіатор 10 секцій із бази'], ['kit', 'Секціями за моїми розмірами']],
   panel: [['hatch', 'Люк'], ['hatch20', 'Дверцята ревізійні 200×200']],
   other: [['cond', 'Кондиціонер'], ['inst', 'Інсталяція'], ['wash', 'Пральна машина 600'], ['tv32', 'Телевізор 32″ на стіну'], ['tv42', 'Телевізор 42″ на стіну'], ['tv55', 'Телевізор 55″ на стіну']],
 };
@@ -349,6 +353,14 @@ export const label = p => [String(p.num || '').trim().replace(/^№?\s*/, m => p
 export const address = p => [p.city, p.street, p.house && 'буд. ' + p.house, p.entrance && 'під\'їзд ' + p.entrance, p.floor && 'поверх ' + p.floor, p.flat && 'кв. ' + p.flat, p.code && 'код ' + p.code, p.address].filter(Boolean).join(', ');
 
 // файл для БАЗИСу: лише геометрія, без телефону, адреси й фото
+const R2 = v => Math.round(v * 100) / 100;
+// предмети стіни так, як вони йдуть у БАЗИС: висоти від чистої підлоги; з цього ж малюється 3D
+export const exportItems = (room, w, F = floorT(room)) => w.items.filter(it => it.type !== 'top').map(it => {
+  const r = lift(resolve(room, w, it), F, it.type), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  // вивід на фартусі стоїть на плитці, а не під нею
+  if (r.kind === 'point') w.items.filter(a => a.type === 'apron').forEach(a => { const q = lift(resolve(room, w, a), F, a.type); if (!q.draft.length && cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h) r.z = Math.max(r.z, q.z + q.d); });
+  return { type: it.type, name: itemName(it), note: it.note || '', kind: r.kind, round: r.round, x: R2(r.x), y: R2(r.y), w: R2(r.w), h: R2(r.h), z: R2(r.z), d: R2(r.d), draft: r.draft.length > 0, gang: it.gang || 0, vert: !!it.vert, m: it.m || '', photo: approx(it), ...(r.pts ? { med: it.med, dia: r.d, pts: r.pts.map(p => p.map(R2)) } : {}) };
+});
 export function exportBazis(project) {
   const R = v => Math.round(v * 100) / 100;
   return {
@@ -362,12 +374,7 @@ export function exportBazis(project) {
           const s = lay.segs[i];
           return {
             name: wname(i), p: s.p.map(R), a: R(s.h), len: R(s.L), hl: R(s.hl - F), hr: R(s.hr - F), t: s.t, ext: R(s.ext), note: w.note || '',
-            items: w.items.filter(it => it.type !== 'top').map(it => {
-              const r = lift(resolve(room, w, it), F, it.type), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-              // вивід на фартусі стоїть на плитці, а не під нею
-              if (r.kind === 'point') w.items.filter(a => a.type === 'apron').forEach(a => { const q = lift(resolve(room, w, a), F, a.type); if (!q.draft.length && cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h) r.z = Math.max(r.z, q.z + q.d); });
-              return { type: it.type, name: itemName(it), note: it.note || '', kind: r.kind, round: r.round, x: R(r.x), y: R(r.y), w: R(r.w), h: R(r.h), z: R(r.z), d: R(r.d), draft: r.draft.length > 0, gang: it.gang || 0, vert: !!it.vert, m: it.m || '', photo: approx(it), ...(r.pts ? { med: it.med, dia: r.d, pts: r.pts.map(p => p.map(R)) } : {}) };
-            })
+            items: exportItems(room, w)
           };
         })
       };

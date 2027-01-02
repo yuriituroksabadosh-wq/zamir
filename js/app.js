@@ -5,11 +5,13 @@ import * as K from './link.js';
 import { gray, snap } from './snap.js';
 import * as M from './mods.js';
 import { create as create3 } from './view3d.js';
+import { plan as comm, size } from './comm.js';
+import { COMM } from './comm-data.js';
 import * as DB from './store.js';
 import * as Laser from './laser.js';
 import { CHECK, HELP } from './texts.js';
 
-const VER = '1.12.0'; // разом із V у sw.js
+const VER = '1.13.0'; // разом із V у sw.js
 
 const $ = s => document.querySelector(s), main = $('#main'), padEl = $('#pad');
 const fmt = v => v === null || v === undefined || Number.isNaN(+v) ? '—' : String(Math.round(v * 100) / 100).replace('.', ',');
@@ -275,6 +277,12 @@ const vSegs = it => {
     <div class="segs">${it.segs.map((s, k) => `<div><button class="dir" data-act="segdir" data-n="${k}" aria-label="Напрям: ${G.DIRS[s.d][1]}. Змінити">${G.DIRS[s.d][0]}</button>${fld('s.' + k, (k + 1) + ', ' + G.DIRS[s.d][1], { need: 1, est: s.a })}<button class="del" data-act="segdel" data-n="${k}" aria-label="Прибрати відрізок ${k + 1}">${icon('bin')}</button></div>`).join('')}</div>
     <div class="seg">${Object.entries(G.DIRS).map(([d, a]) => `<button data-act="segadd" data-d="${d}"${last && G.back(last, d) ? ' disabled' : ''}>${a[0]}<br>${a[1]}</button>`).join('')}</div>`;
 };
+// що саме поставить імпорт у БАЗИС; те саме видно у 3D
+function bazis(r, w, it) {
+  const e = G.exportItems(r, w)[w.items.filter(t => t.type !== 'top').indexOf(it)]; if (!e || it.type === 'run' || e.kind === 'cut' || ['apron', 'plinth', 'column', 'beam', 'pipe'].includes(it.type)) return ''; if (e.draft) return '<p class="mut">Введи розміри, і покажу, що стане в БАЗИСі.</p>';
+  const p = comm(e), nm = k => Object.values(G.MODELS).flat().find(x => x[0] === k)?.[1] || { so1: 'Розетка Asfora', so2: 'Розетка Asfora, 2 місця', so3: 'Розетка Asfora, 3 місця', so4: 'Розетка Asfora, 4 місця', so5: 'Розетка Asfora, 5 місць', tapc: 'Кран синій', taph: 'Кран червоний' }[k] || k;
+  return `<p class="mut${p.why ? ' est' : ''}">У БАЗИСі: ${p.as === 'model' ? `${esc(nm(p.k))}${p.at.length > 1 ? `, ${p.at.length} шт у ряд` : ''} з твоєї бази${p.why ? `. Модель ${p.why}` : ''}` : p.as === 'kit' ? 'зібране з тіл рівно за твоїми розмірами' : 'просте тіло за розмірами'}.</p>`;
+}
 function vItem() {
   const r = room(), w = wall(), it = item(), i = r.walls.indexOf(w), T = G.TYPES[it.type] || G.TYPES.other, run = it.type === 'run', pt = T.kind === 'point' || run, f = T.f;
   const ap = k => !!it.ap?.includes(k), part = pt ? 'центру' : 'краю', fx = {
@@ -293,6 +301,7 @@ function vItem() {
     ${f.includes('x') ? seg('i.xr', [['L', 'Від лівого кута'], ['R', 'Від правого кута']]) : ''}
     ${f.includes('y') ? seg('i.yr', [['F', 'Від підлоги'], ['C', 'Від стелі']]) : ''}
     ${G.MODELS[it.type] ? `<label class="tx">Модель у БАЗИСі<select data-s="m"><option value="">Підібрати саму</option>${G.MODELS[it.type].map(([k, n]) => `<option value="${k}"${it.m === k ? ' selected' : ''}>${n}</option>`).join('')}<option value="box"${it.m === 'box' ? ' selected' : ''}>Простий об'єм за розмірами</option></select></label>` : ''}
+    ${bazis(r, w, it)}
     ${tx('i.name', 'Своя назва')}${tx('i.note', 'Нотатка')}
     <div class="row"><button class="b" data-act="copyitem">Ще один такий</button><button class="b" data-go="${path('p', 'r', 'w')}">Готово</button><button class="b red" data-act="delitem">Видалити</button></div>` };
 }
@@ -918,7 +927,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const d = e.target.dataset;
-  if (d.s) { const it = item(), v = e.target.value; mutate(() => { it.m = v; const g = G.MODELS[it.type].find(x => x[0] === v)?.[2]; if (g) { it.gang = g; it.vert = false; } }); return render(); }
+  if (d.s) { const it = item(), v = e.target.value; mutate(() => { it.m = v; const g = G.MODELS[it.type].find(x => x[0] === v)?.[2]; if (g) { it.gang = g; it.vert = false; } const T = G.TYPES[it.type], z = COMM[v] && T.kind === 'box' && it.w === T.w && it.h === T.h && size(v); if (z) [it.w, it.h, it.d] = z.map(Math.round); }); return render(); }
   if (e.target.id === 'mtxt') { const s = shot(); s.marks[sel].v = e.target.value; DB.savePhoto(s); $('#ed svg').innerHTML = layer(s); return; }
   if (d.t) { const [o, k] = ref(d.t); o[k] = e.target.value; save(); if (d.t === 'p.num' || d.t === 'p.name') $('#top h1').textContent = G.label(P); if (d.t === 'r.name') $('#top h1').textContent = e.target.value || '…'; }
   if (d.c) { ((P.check ||= {})[d.c] ||= {}).ok = e.target.checked; save(); }
