@@ -130,6 +130,21 @@ console.log('geo: ok');
   const q = G.newRoom('rect', 'к'); q.h = 2700; q.walls.forEach((w, i) => { w.len = [4000, 3000][i % 2]; }); q.walls[3].items.push(Object.assign(G.newItem('top'), { x: 0, xr: 'R', w: 2000, y: 870 })); q.walls[0].items.push(Object.assign(G.newItem('top'), { w: 2500, y: 870 })); assert.deepEqual(geo(q).P.map(p => [p.n, p.len]), [['Г', 2000], ['А', 1900]]);
   const ph = G.itemFromPhoto(q, q.walls[1], 'top', [500, 800], [2500, 880]); assert.deepEqual([ph.x, ph.w, ph.y, ph.h, ph.d], [500, 2000, 880, 38, 600]);
 }
+// модулі меблів: розстановка, перевірка, рядок для «Кухня рядком»
+{
+  const M = await import('../js/mods.js'), V = await import('../js/view3d.js'), mk = (k, ...l) => { const r = G.newRoom(k, 'м'); r.h = 2700; l.forEach((v, i) => { r.walls[i].len = v; }); return r; }, err = r => M.modCheck(r).filter(c => c.k === 'e').map(c => c.t);
+  const a = mk('gg', 3000, 2400); M.autofill(a, [0, 1], 'kitchen'); assert.deepEqual(err(a), []);
+  assert.equal(M.kitchenLine(a).line, 'ліва 3000: 1ф 378, мийка 600, пм 600, 1ф 359, кут; пряма 2400: 3ш 587, духовка 600, пенал хол 600; верх ліва 3000 h720: 1ф 378, сушка 2ф 600, 2ф 661, 2ф 661, кут; верх пряма 2400 h720: 2ф 500, витяжка 600, пусто');
+  const b = mk('one', 3000); M.addMod(b, 0, 'f2'); const d = M.addMod(b, 0, 'd3'); assert.equal(d.x, 800); d.x = 700; assert.ok(err(b).some(t => /налазить/.test(t))); assert.equal(M.snapX(b, 0, d, 815), 800); d.x = 2600; assert.ok(err(b).some(t => /за стіну на 200/.test(t)));
+  b.h = 2000; M.addMod(b, 0, 'wd').h = 2100; assert.ok(err(b).some(t => /вищий за стелю на 100/.test(t)));
+  const c = mk('one', 3000); c.walls[0].items.push({ ...G.newItem('door'), x: 1000, w: 900 }); M.autofill(c, [0], 'ward'); assert.deepEqual(c.walls[0].mods.map(m => [m.x, m.w]), [[0, 1000], [1900, 1100 / 2], [2450, 550]]); assert.deepEqual(err(c), []);
+  c.walls[0].mods[0].w = 1200; assert.ok(err(c).some(t => /перекриває «двері»/.test(t)));
+  // двері, вікна, колони, вода навмання: автомат не ставить модулі одне в одного
+  let z = 7; const R = (p, q) => Math.round(p + (z = z * 16807 % 2147483647) / 2147483647 * (q - p));
+  for (let t = 0; t < 300; t++) { const p = R(1500, 5000), q = R(1500, 4500), r = mk('rect', p, q, p, q); r.h = R(2350, 3100); r.walls.forEach(w => { const k = ['door', 'window', 'column', 'sewer', 'gas', 'apron'][R(0, 5)]; w.items.push({ ...G.newItem(k), x: R(0, 600), y: k === 'window' ? 900 : 0 }); }); M.autofill(r, [0, 1, 2, 3].filter(i => t >> i & 1), ['kitchen', 'ward', 'bath'][t % 3]); assert.deepEqual(err(r), [], JSON.stringify([t, p, q])); M.kitchenLine(r); }
+  for (const k in M.KINDS) { const r = mk('one', 4000), m = M.addMod(r, 0, k), q = M.mods(r)[0]; assert.ok(M.parts(q).every(x => x.b.every(Number.isFinite) && x.b[0] >= q.x - 1 && x.b[3] <= q.x + q.w + 1), k); assert.ok(V.build(r, { sel: m.id }).get('m').t.every(Number.isFinite), k); }
+  const area = p => V.earcut(p).reduce((s, [i, j, k]) => s + Math.abs((p[j][0] - p[i][0]) * (p[k][1] - p[i][1]) - (p[k][0] - p[i][0]) * (p[j][1] - p[i][1])) / 2, 0); near(area([[0, 0], [4, 0], [4, 3], [2, 3], [2, 4.5], [0, 4.5]]), 15, 1e-9);
+}
 console.log('top: ok');
 { const fs = await import('node:fs'), f = n => fs.readFileSync(new URL('../' + n, import.meta.url), 'utf8'); assert.equal(f('js/app.js').match(/VER = '([\d.]+)'/)[1], f('sw.js').match(/zamir-([\d.]+)/)[1], 'версія в app.js і sw.js'); }
 // П- і Г-вирізи з усіх боків, радіус, косий торець, стик
